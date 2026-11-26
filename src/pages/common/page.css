@@ -788,58 +788,7 @@ button:disabled {
 }
 
 .list-row + .list-row,
-.settings-row + /* ---------- profile avatar (features spec F0.6; same recipe as renderer/css/base.css) ---------- */
-.profile-avatar {
-  --avatar-ring: var(--swatch-rain);
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border: 1px solid transparent; /* keeps the boundary in forced colours */
-  background-color: var(--surface-sunken);
-  box-shadow: inset 0 0 0 2px var(--avatar-ring);
-  color: var(--text-primary);
-  font-weight: var(--weight-semibold);
-  line-height: 1;
-  white-space: nowrap;
-  user-select: none;
-}
-.profile-avatar[data-accent="rain"] { --avatar-ring: var(--swatch-rain); }
-.profile-avatar[data-accent="sky"] { --avatar-ring: var(--swatch-sky); }
-.profile-avatar[data-accent="storm"] { --avatar-ring: var(--swatch-storm); }
-.profile-avatar[data-accent="dawn"] { --avatar-ring: var(--swatch-dawn); }
-.profile-avatar[data-accent="ember"] { --avatar-ring: var(--swatch-ember); }
-.profile-avatar[data-accent="moss"] { --avatar-ring: var(--swatch-moss); }
-.profile-avatar[data-size="sm"] {
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
-}
-html[data-density="compact"] .profile-avatar[data-size="sm"] {
-  width: 20px;
-  height: 20px;
-}
-.profile-avatar[data-size="md"] {
-  width: var(--space-8);
-  height: var(--space-8);
-  border-radius: var(--radius-md);
-  font-size: var(--text-lg);
-}
-.profile-avatar[data-size="lg"] {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-lg);
-  font-size: var(--text-2xl);
-}
-@media (forced-colors: active) {
-  .profile-avatar {
-    border-color: CanvasText;
-  }
-}
-
-.settings-row {
+.settings-row + .settings-row {
   border-top: 1px solid var(--divider);
 }
 
@@ -906,6 +855,57 @@ html[data-density="compact"] .profile-avatar[data-size="sm"] {
   height: 100%;
   border-radius: var(--radius-xs);
   object-fit: contain;
+}
+
+/* ---------- profile avatar (features spec F0.6; same recipe as renderer/css/base.css) ---------- */
+.profile-avatar {
+  --avatar-ring: var(--swatch-rain);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid transparent; /* keeps the boundary in forced colours */
+  background-color: var(--surface-sunken);
+  box-shadow: inset 0 0 0 2px var(--avatar-ring);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+}
+.profile-avatar[data-accent="rain"] { --avatar-ring: var(--swatch-rain); }
+.profile-avatar[data-accent="sky"] { --avatar-ring: var(--swatch-sky); }
+.profile-avatar[data-accent="storm"] { --avatar-ring: var(--swatch-storm); }
+.profile-avatar[data-accent="dawn"] { --avatar-ring: var(--swatch-dawn); }
+.profile-avatar[data-accent="ember"] { --avatar-ring: var(--swatch-ember); }
+.profile-avatar[data-accent="moss"] { --avatar-ring: var(--swatch-moss); }
+.profile-avatar[data-size="sm"] {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+html[data-density="compact"] .profile-avatar[data-size="sm"] {
+  width: 20px;
+  height: 20px;
+}
+.profile-avatar[data-size="md"] {
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-md);
+  font-size: var(--text-lg);
+}
+.profile-avatar[data-size="lg"] {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-lg);
+  font-size: var(--text-2xl);
+}
+@media (forced-colors: active) {
+  .profile-avatar {
+    border-color: CanvasText;
+  }
 }
 
 .settings-row {

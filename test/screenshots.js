@@ -22,8 +22,111 @@ const { sleep, waitFor, tempDir, closedPort, startServer, launch, makeDriver, FI
 const OUT = path.resolve(process.argv[2] || path.join(__dirname, '..', 'screens'));
 const DAY = 24 * 60 * 60 * 1000;
 
+/**
+ * Profiles: chip, profile menu, nimbus://profiles/ and its dialogs, two
+ * windows of different profiles. Its own data directory, seeded in the root
+ * on purpose (pre-profiles layout), so the migration runs first.
+ *   NIMBUS_SHOTS_ONLY=profiles runs only this part.
+ */
+async function profileShots(problems) {
+  const userDataDir = tempDir('nimbus-shots-profiles-');
+  const server = await startServer();
+  const base = server.base;
+  fs.writeFileSync(path.join(userDataDir, 'settings.json'), JSON.stringify({ theme: 'light', accent: 'rain' }));
+  const session = await launch({ userDataDir, problems });
+  const { app, ui } = session;
+  const d = makeDriver(app, ui);
+  const capture = async (name, rect) => {
+    await sleep(500);
+    const file = path.join(OUT, name + '.png');
+    execFileSync('import', ['-display', process.env.DISPLAY, '-window', 'root', '-crop', rect.width + 'x' + rect.height + '+' + rect.x + '+' + rect.y, '+repage', file]);
+    console.log('  ' + file);
+  };
+  const place = async (page, x, width, height) => {
+    const win = await app.browserWindow(page);
+    return win.evaluate((browserWindow, b) => {
+      browserWindow.setBounds({ x: b.x, y: 0, width: b.width, height: b.height });
+      browserWindow.moveTop();
+      return browserWindow.getBounds();
+    }, { x, width, height });
+  };
+  const shot = async (name, page) => {
+    const rect = await place(page || ui, 0, 1280, 820);
+    // keep the pointer off anything with a hover state or a tooltip
+    await (page || ui).mouse.move(900, 500);
+    await capture(name, rect);
+  };
+  const profilesPage = async (page) => {
+    await page.evaluate(() => window.NB.commands.run('open-profiles'));
+    const guest = await d.waitForActive('nimbus://profiles/', page);
+    await waitFor(() => guest.evaluate(() => document.querySelectorAll('#grid .profile-card').length > 0), 'profile cards');
+    return guest;
+  };
+
+  await d.go(base + '/site/weather-desk');
+  let page = await profilesPage(ui);
+  await page.evaluate(() => window.nimbusPage.profiles.create({ name: 'Work', accent: 'sky', glyph: 'briefcase' }));
+  const work = await d.windowOf('Work');
+  await d.go(base + '/site/cloud-atlas', work);
+  await page.evaluate(() => window.nimbusPage.profiles.create({ name: 'Family', accent: 'ember', glyph: 'heart' }));
+  const family = await d.windowOf('Family');
+  await (await app.browserWindow(family)).evaluate((browserWindow) => browserWindow.close());
+  await waitFor(() => family.isClosed(), 'the third window to close');
+
+  // two windows of different profiles, side by side
+  await place(ui, 0, 640, 700);
+  await place(work, 640, 640, 700);
+  await ui.evaluate(() => window.NB.tabs.activate(window.NB.tabs.list[0].id));
+  await capture('p08-two-profile-windows', { x: 0, y: 0, width: 1280, height: 700 });
+  await (await app.browserWindow(work)).evaluate((browserWindow) => browserWindow.hide());
+
+  // chip with several profiles, light and dark
+  await shot('p01-profile-chip-light');
+  await ui.evaluate(() => window.nimbus.settings.set({ theme: 'dark' }));
+  await shot('p02-profile-chip-dark');
+  await ui.evaluate(() => window.nimbus.settings.set({ theme: 'light' }));
+
+  // profile menu
+  // opened through the command (Ctrl+Shift+M), so no tooltip of the chip ends up in later pictures
+  await ui.evaluate(() => window.NB.commands.run('profile-menu'));
+  await waitFor(() => d.popoverOpen('profile-menu'), 'profile menu');
+  await shot('p03-profile-menu');
+  await ui.evaluate(() => window.NB.pop.close('silent'));
+
+  // the page, light and dark
+  page = await profilesPage(ui);
+  await shot('p04-profiles-page-light');
+  await ui.evaluate(() => window.nimbus.settings.set({ theme: 'dark' }));
+  await shot('p05-profiles-page-dark');
+  await ui.evaluate(() => window.nimbus.settings.set({ theme: 'light' }));
+
+  // create dialog
+  await page.locator('#add-profile').click();
+  await page.locator('dialog[open] input[name="name"]').fill('School');
+  await page.locator('dialog[open] .glyph-option[title="Globe"]').click();
+  await shot('p06-add-profile-dialog');
+  await page.locator('dialog[open] .btn-secondary').click();
+
+  // clone dialog with its options
+  await page.locator('.profile-card', { hasText: 'Work' }).locator('.icon-btn').click();
+  await page.locator('.menu[role="menu"] .menu-item', { hasText: 'Clone…' }).click();
+  await page.locator('dialog[open] input[name="name"]').waitFor();
+  await shot('p07-clone-dialog');
+  await page.locator('dialog[open] .btn-secondary').click();
+
+  await session.close();
+  await server.close();
+  fs.rmSync(userDataDir, { recursive: true, force: true });
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
+  if (process.env.NIMBUS_SHOTS_ONLY === 'profiles') {
+    const only = [];
+    await profileShots(only);
+    for (const problem of only) console.log('  [' + problem.where + '] ' + problem.text.split('\n')[0]);
+    return only.length ? 1 : 0;
+  }
   const problems = [];
   const userDataDir = tempDir('nimbus-shots-profile-');
   const downloadDir = tempDir('nimbus-shots-downloads-');
@@ -368,6 +471,7 @@ async function main() {
   await session.close();
   await server.close();
   for (const dir of [userDataDir, downloadDir]) fs.rmSync(dir, { recursive: true, force: true });
+  await profileShots(problems);
   if (problems.length) {
     console.log('\nProblems logged while taking screenshots:');
     for (const problem of problems) console.log('  [' + problem.where + '] ' + problem.text.split('\n')[0]);

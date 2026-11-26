@@ -70,6 +70,7 @@ Shortcuts work wherever the focus is, including inside a web page.
 | Go to last tab | Ctrl+9 | ⌘9 |
 | New window | Ctrl+N | ⌘N |
 | New private window | Ctrl+Shift+N | ⇧⌘N |
+| Profile menu (switch, add or manage profiles) | Ctrl+Shift+M | ⇧⌘M |
 | Close window | Ctrl+Shift+W | ⇧⌘W |
 | Quit | Ctrl+Q | ⌘Q |
 | Focus the address bar | Ctrl+L, Alt+D | ⌘L |
@@ -109,18 +110,25 @@ Nimbus keeps everything on your computer, in one folder:
 | macOS | `~/Library/Application Support/Nimbus` |
 | Linux | `~/.config/Nimbus` (or `$XDG_CONFIG_HOME/Nimbus`) |
 
-Inside it:
+Inside it, each profile has its own set of files:
 
-| File | Contents |
+| Path | Contents |
 |---|---|
-| `settings.json` | theme, search engines, start-up, download and privacy settings |
-| `bookmarks.json` | bookmarks and folders |
-| `history.json` | visited pages (the 20,000 most relevant entries are kept) |
-| `downloads.json` | the download list (not the files themselves) |
-| `shortcuts.json` | pinned and hidden tiles of the new tab page |
-| `session.json` | the tabs to reopen when Nimbus is set to restore the previous session at start-up |
-| `permissions.json` | remembered camera, microphone, location and notification choices |
-| `Partitions/nimbus/` | Chromium's own data for normal windows: cookies, site storage, cache |
+| `profiles.json` | the list of profiles (name, colour, icon), the last used one and "ask at startup" |
+| `profiles/<id>/settings.json` | theme, search engines, start-up, download and privacy settings |
+| `profiles/<id>/bookmarks.json` | bookmarks and folders |
+| `profiles/<id>/history.json` | visited pages (the 20,000 most relevant entries are kept) |
+| `profiles/<id>/downloads.json` | the download list (not the files themselves) |
+| `profiles/<id>/shortcuts.json` | pinned and hidden tiles of the new tab page |
+| `profiles/<id>/session.json` | the tabs to reopen when Nimbus is set to restore the previous session at start-up |
+| `profiles/<id>/permissions.json` | remembered camera, microphone, location and notification choices |
+| `Partitions/nimbus/` | Chromium's data (cookies, site storage, cache) of the first profile, `default` |
+| `Partitions/nimbus-<id>/` | the same for every other profile |
+
+Versions before profiles kept the seven JSON files directly in the data folder.
+On the first start they are moved into `profiles/default/` and become the
+profile "Personal"; nothing is deleted, and an interrupted move is finished on
+the next start.
 
 The JSON files are written atomically. If one of them is damaged, Nimbus moves
 it aside as `<name>.corrupt-<time>.json` and starts that part again from its
@@ -129,13 +137,45 @@ defaults instead of failing to launch.
 Downloaded files go to your system's Downloads folder unless you choose another
 folder, or "Ask where to save each file", in Settings → Downloads.
 
-To use a different data folder (for a second profile or for testing):
+To use a different data folder (for testing, or to keep a separate installation):
 
 ```sh
 npm start -- --user-data-dir=/path/to/folder
 ```
 
 To reset Nimbus completely, quit it and delete the data folder.
+
+## Profiles
+
+A profile is a separate set of everything Nimbus stores: settings, bookmarks,
+history, the download list, new-tab shortcuts, the saved session, site
+permissions, cookies and site data. Every window belongs to one profile and is
+tinted in that profile's colour; the small avatar at the start of the tab
+strip shows which (with two or more profiles it also shows the name when there
+is room, and the window title names the profile).
+
+- **Switch or add:** click the avatar, or press Ctrl+Shift+M (⇧⌘M). Picking
+  another profile focuses its window or opens one.
+- **Manage:** `nimbus://profiles/` (app menu → Profiles): add, rename, change
+  colour and icon, clone, delete, and "Ask which profile to use when Nimbus
+  starts", which shows your profiles before any window opens.
+- **Clone:** makes an independent copy of a profile. You choose what comes
+  along: settings and shortcuts, bookmarks, history, cookies and site data (so
+  the copy stays signed in), saved passwords, extensions. Open tabs and the
+  download list are never copied. The source profile's windows are closed
+  while it is copied, and nothing is created if the copy fails or is cancelled.
+- **Delete:** closes the profile's windows and removes its data. Files you
+  downloaded stay where they are. There is always at least one profile, and at
+  most 24.
+- **Command line:** `--profile=<id>` opens (or focuses) that profile, and opens
+  any URLs given with it there. "Copy launch option" on a profile's card gives
+  you the exact text. An unknown id is ignored.
+- A private window belongs to the profile it was opened from: it uses that
+  profile's settings and bookmarks and records nothing.
+
+Profiles separate things for convenience. They are not a security boundary
+between people: anyone who can use your account on this computer can open any
+profile.
 
 ### Private windows
 
@@ -188,6 +228,9 @@ right-click → Open on macOS.
 src/
   main/        main process
     main.js          entry point, app lifecycle, single-instance handling
+    profiles.js      profile registry, migration, per-profile stores and sessions
+    profile-clone.js cloning a profile
+    picker.js        the stand-alone Profiles window shown at start-up
     windows.js       window creation and registry
     sessions.js      per-session setup: protocol, request filters, user agent
     protocol.js      the nimbus:// protocol
@@ -216,7 +259,9 @@ test/         end-to-end test, screenshot script and their helpers
 application, browses a small web server that the test itself starts on
 `127.0.0.1` (nothing reaches the internet), and checks tabs, the address bar,
 bookmarks, history, find in page, zoom, downloads, permissions, every control
-on the settings page, private windows, the error page and session restore. Any
+on the settings page, private windows, the error page, session restore, and
+(in `test/profiles.e2e.js`) profiles: migration of an old data folder, isolation
+between profiles, the Profiles page and cloning. Any
 console error or uncaught exception in the main process, the browser UI or a
 built-in page fails the run.
 

@@ -319,7 +319,7 @@
         name: 'name', label: 'Name', value: options.name, placeholder: 'Work, Personal, School',
         validate: validateName(options.exceptId)
       }],
-      content: el('div', { class: 'dialog-group' }, [swatches.node, glyphs.node]),
+      content: el('div', { class: 'dialog-sections' }, [swatches.node, glyphs.node]),
       confirmLabel: options.confirmLabel,
       setup: function (ctl) {
         nameField = ctl.fields[0];
@@ -496,7 +496,7 @@
     kit.dialog({
       title: 'Clone ' + quote(source.name),
       fields: [{ name: 'name', label: 'Name', value: copyName(source.name), validate: validateName(null) }],
-      content: el('div', { class: 'dialog-group' }, [swatches.node, group]),
+      content: el('div', { class: 'dialog-sections' }, [swatches.node, group]),
       confirmLabel: 'Clone',
       setup: function (ctl) {
         nameField = ctl.fields[0];

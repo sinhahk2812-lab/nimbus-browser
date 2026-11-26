@@ -155,7 +155,13 @@
       NB.api.profiles.onChange(apply);
       U.safe(NB.api.profiles.list()).then(apply);
     }
-    if (window.ResizeObserver) new ResizeObserver(updateCompact).observe(document.documentElement);
+    if (window.ResizeObserver) {
+      var sizes = new ResizeObserver(updateCompact);
+      sizes.observe(document.documentElement);
+      /* the room for the label changes with the tabs and the drag area, not only with the window */
+      sizes.observe(tabsEl);
+      sizes.observe(dragEl);
+    }
     window.addEventListener('resize', updateCompact);
     if (window.MutationObserver) {
       new MutationObserver(updateCompact).observe(strip, { attributes: true, attributeFilter: ['data-overflow'] });
