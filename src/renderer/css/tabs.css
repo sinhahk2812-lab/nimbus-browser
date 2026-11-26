@@ -1,0 +1,405 @@
+/* Tab strip (4.3, 5.2, 5.3, 6.2) */
+
+#tabstrip {
+  display: flex;
+  align-items: center;
+  height: var(--tabstrip-h);
+  margin-left: env(titlebar-area-x, 0px);
+  width: env(titlebar-area-width, calc(100% - var(--window-controls-fallback-w)));
+  padding: 0 0 0 var(--space-2);
+  -webkit-app-region: drag;
+}
+html[data-platform="darwin"][data-wco="false"] #tabstrip {
+  margin-left: 0;
+  width: 100%;
+  padding-left: var(--traffic-lights-w);
+}
+html[data-fullscreen="true"] #tabstrip {
+  margin-left: 0;
+  width: 100%;
+  padding-left: var(--space-2);
+}
+
+#tablist {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  gap: var(--tab-gap);
+}
+#pinned-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 100%;
+  gap: var(--tab-gap);
+}
+#pinned-tabs:empty {
+  display: none;
+}
+#tabs {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  gap: var(--tab-gap);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+#tabs::-webkit-scrollbar {
+  display: none;
+}
+/* Keep the tab that is scrolled into view clear of the 24 px edge fades. */
+#tabs .tab {
+  scroll-margin-inline: 24px;
+}
+#tabs[data-fade="left"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px);
+  mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+#tabs[data-fade="right"] {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 24px);
+  mask-image: linear-gradient(to left, transparent, #000 24px);
+}
+#tabs[data-fade="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
+#new-tab-btn,
+#all-tabs-btn {
+  width: var(--tab-h);
+  height: var(--tab-h);
+  -webkit-app-region: no-drag;
+}
+#new-tab-btn {
+  margin-left: var(--space-1);
+}
+#tabstrip-drag {
+  flex: 1;
+  min-width: 48px;
+  height: 100%;
+}
+
+/* ---------- profile chip (features spec F1.5) ---------- */
+.profile-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(var(--space-1) + var(--space-half));
+  height: var(--tab-h);
+  margin-right: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: default;
+  -webkit-app-region: no-drag;
+  transition: background-color var(--dur-instant) linear, color var(--dur-instant) linear;
+}
+/* avatar only: one profile, a narrow window, or tabs that need the room */
+.profile-chip[data-compact="true"] {
+  justify-content: center;
+  width: var(--tab-h);
+  padding: 0;
+}
+.profile-chip:hover {
+  background-color: var(--state-hover);
+  color: var(--text-primary);
+}
+.profile-chip:active,
+.profile-chip[aria-expanded="true"] {
+  background-color: var(--state-press);
+  color: var(--text-primary);
+}
+.profile-chip:focus-visible {
+  outline-offset: -2px;
+}
+.profile-chip-label {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- private badge (5.3) ---------- */
+#private-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--space-6);
+  margin-right: var(--space-2);
+  padding: 0 10px 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+/* ---------- tab (5.2) ---------- */
+.tab {
+  position: relative;
+  display: flex;
+  /* width (not only flex-basis) so the scroller's intrinsic size is n x max width */
+  flex: 0 1 var(--tab-max-w);
+  width: var(--tab-max-w);
+  align-items: center;
+  gap: 6px;
+  min-width: var(--tab-min-w);
+  max-width: var(--tab-max-w);
+  height: var(--tab-h);
+  padding: 0 6px 0 var(--space-2);
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--text-secondary);
+  -webkit-app-region: no-drag;
+  transition:
+    background-color var(--dur-instant) linear,
+    color var(--dur-instant) linear,
+    max-width var(--dur-base) var(--ease-out),
+    min-width var(--dur-base) var(--ease-out),
+    padding var(--dur-base) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out);
+}
+.tab:hover {
+  background-color: var(--state-hover);
+  color: var(--text-primary);
+}
+.tab[aria-selected="true"] {
+  background-color: var(--tab-active-bg);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  color: var(--text-primary);
+}
+.tab[aria-selected="true"]:hover {
+  background-image: linear-gradient(var(--state-hover), var(--state-hover));
+}
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+/* keel */
+.tab::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: var(--space-4);
+  height: var(--space-half);
+  margin-left: calc(var(--space-4) / -2);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform var(--dur-base) var(--ease-out);
+  pointer-events: none;
+}
+.tab[aria-selected="true"]::after {
+  transform: scaleX(1);
+}
+
+/* separators between neighbouring resting tabs */
+.tab + .tab::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--tab-gap) / -2 - 0.5px);
+  top: 50%;
+  width: 1px;
+  height: 14px;
+  margin-top: -7px;
+  background: var(--border-subtle);
+  transition: opacity var(--dur-instant) linear;
+  pointer-events: none;
+}
+.tab[aria-selected="true"]::before,
+.tab[aria-selected="true"] + .tab::before,
+.tab:hover::before,
+.tab:hover + .tab::before,
+.tab[data-dragging]::before,
+.tab[data-dragging] + .tab::before,
+#tablist[data-reordering] .tab::before {
+  opacity: 0;
+}
+
+.tab-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--text-tertiary);
+}
+.tab-icon img {
+  display: block;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  border-radius: var(--radius-xs);
+  object-fit: contain;
+}
+.tab-icon[data-kind="brand"] {
+  color: var(--accent-text);
+}
+.tab-icon[data-kind="alert"] {
+  color: var(--text-secondary);
+}
+.tab-icon[data-kind="spinner"] {
+  color: var(--accent-text);
+}
+.tab-icon[data-kind="spinner"] .icon {
+  animation: nb-spin 800ms linear infinite;
+}
+.tab[data-attention] .tab-icon::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.tab-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--tab-h);
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 16px);
+  mask-image: linear-gradient(to left, transparent, #000 16px);
+}
+.tab[aria-selected="true"] .tab-title {
+  font-weight: var(--weight-medium);
+}
+.tab[data-unloaded] .tab-title {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+
+.tab-audio,
+.tab-close {
+  position: relative;
+  display: none;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background-color: transparent;
+  color: var(--text-secondary);
+  cursor: default;
+  transition: background-color var(--dur-instant) linear, color var(--dur-instant) linear;
+}
+/* 24px hit area */
+.tab-audio::before,
+.tab-close::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+.tab-audio:hover,
+.tab-close:hover {
+  background-color: var(--state-hover);
+  color: var(--text-primary);
+}
+.tab-audio:active,
+.tab-close:active {
+  background-color: var(--state-press);
+}
+.tab[data-audible] .tab-audio,
+.tab[data-muted] .tab-audio {
+  display: inline-flex;
+}
+.tab[data-muted] .tab-audio {
+  color: var(--text-tertiary);
+}
+.tab:hover .tab-close,
+.tab:focus-visible .tab-close,
+.tab[aria-selected="true"] .tab-close {
+  display: inline-flex;
+}
+.tab[data-narrow]:not([aria-selected="true"]) .tab-close {
+  display: none;
+}
+.tab[data-narrow][aria-selected="true"] .tab-icon {
+  display: none;
+}
+
+/* pinned */
+.tab[data-pinned] {
+  flex: none;
+  justify-content: center;
+  width: var(--tab-pinned-w);
+  min-width: var(--tab-pinned-w);
+  max-width: var(--tab-pinned-w);
+  padding: 0;
+}
+.tab[data-pinned] .tab-title,
+.tab[data-pinned] .tab-close {
+  display: none !important;
+}
+/* compact: a 16 px icon in a 26 px tab would touch the keel; lift it one pixel */
+html[data-density="compact"] .tab[data-pinned] .tab-icon,
+html[data-density="compact"] .tab[data-pinned] .tab-audio {
+  translate: 0 -1px;
+}
+.tab[data-pinned][data-audible] .tab-icon,
+.tab[data-pinned][data-muted] .tab-icon {
+  display: none;
+}
+
+/* open / close */
+.tab.tab-entering,
+.tab.tab-leaving {
+  flex-grow: 0;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  padding: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.tab.tab-leaving {
+  margin-left: calc(var(--tab-gap) * -1);
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-in);
+}
+.tab.tab-leaving::before,
+.tab.tab-leaving::after {
+  display: none;
+}
+#tablist[data-no-anim] .tab {
+  transition: none;
+}
+
+/* drag (6.6) */
+.tab[data-dragging] {
+  z-index: var(--z-drag);
+  background-color: var(--tab-active-bg);
+  box-shadow: var(--shadow-2);
+  transition: none;
+}
+.tab[data-dragging][data-settling] {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-icon[data-kind="spinner"] .icon {
+    animation-duration: 2400ms;
+  }
+}

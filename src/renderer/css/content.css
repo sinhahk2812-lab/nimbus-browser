@@ -1,0 +1,200 @@
+/* Content area: webview panels, find bar, status bubble, toasts (4.5, 5.12, 5.14, 5.15) */
+
+#panels,
+.tab-panel {
+  position: absolute;
+  inset: 0;
+}
+.tab-panel {
+  visibility: hidden;
+  pointer-events: none;
+  background: var(--surface-page);
+}
+.tab-panel.active {
+  visibility: visible;
+  pointer-events: auto;
+}
+.tab-panel webview {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+#fs-hotzone {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--space-1);
+  display: none;
+  z-index: var(--z-status);
+}
+html[data-fullscreen="true"][data-fullscreen-kind="window"] #fs-hotzone {
+  display: block;
+}
+
+/* ---------- find bar ---------- */
+#findbar {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-4);
+  z-index: var(--z-findbar);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--findbar-h);
+  max-width: calc(100% - var(--space-8));
+  padding: 0 var(--space-1) 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  animation: nb-find-in var(--dur-fast) var(--ease-out);
+}
+#findbar:focus-within:has(.find-input:focus) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+@keyframes nb-find-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+#findbar > .icon {
+  color: var(--text-tertiary);
+}
+.find-input {
+  flex: 0 1 200px;
+  width: 200px;
+  min-width: 60px;
+  height: 100%;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  outline: none;
+}
+.find-input::placeholder {
+  color: var(--text-tertiary);
+}
+.find-count {
+  flex: none;
+  min-width: 64px;
+  text-align: right;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.find-count[data-none] {
+  color: var(--danger);
+}
+.find-divider {
+  flex: none;
+  width: 1px;
+  height: var(--space-4);
+  margin: 0 var(--space-half);
+  background: var(--divider);
+}
+#findbar .icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- status bubble ---------- */
+#status-bubble {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: var(--z-status);
+  max-width: 60%;
+  height: 22px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border-top: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  border-top-right-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 21px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) linear;
+}
+#status-bubble[data-show] {
+  opacity: 1;
+}
+
+/* ---------- toasts ---------- */
+#toasts {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--space-6);
+  z-index: var(--z-toast);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: min(480px, calc(100% - var(--space-8)));
+  padding: 10px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  pointer-events: auto;
+  animation: nb-toast-in var(--dur-base) var(--ease-out);
+  transition: opacity var(--dur-fast) linear;
+}
+.toast[data-leaving] {
+  opacity: 0;
+}
+.toast-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toast-action {
+  flex: none;
+  margin: -4px -6px -4px 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--accent-text);
+  font-weight: var(--weight-medium);
+  cursor: default;
+}
+.toast-action:hover {
+  background-color: var(--state-hover);
+}
+.toast-action:active {
+  background-color: var(--state-press);
+}
+@keyframes nb-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

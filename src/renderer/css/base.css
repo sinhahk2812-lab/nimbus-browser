@@ -1,0 +1,382 @@
+/* Nimbus chrome UI: document frame, shared controls. Colours come from tokens only. */
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--chrome-bg);
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+#chrome {
+  position: relative;
+  z-index: var(--z-chrome);
+  flex: none;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+#content {
+  position: relative;
+  z-index: var(--z-content);
+  flex: 1;
+  min-height: 0;
+  background: var(--surface-page);
+}
+
+#layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-popover);
+  pointer-events: none;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- icons ---------- */
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+.icon svg {
+  display: block;
+}
+
+.favicon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--text-tertiary);
+}
+.favicon img {
+  display: block;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  border-radius: var(--radius-xs);
+  object-fit: contain;
+}
+
+/* ---------- icon button (5.1) ---------- */
+.icon-btn {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--text-secondary);
+  cursor: default;
+  transition: background-color var(--dur-instant) linear, color var(--dur-instant) linear;
+}
+.icon-btn:hover:not(:disabled) {
+  background-color: var(--state-hover);
+  color: var(--text-primary);
+}
+.icon-btn:active:not(:disabled),
+.icon-btn.is-open,
+.icon-btn[aria-expanded="true"] {
+  background-color: var(--state-press);
+  color: var(--text-primary);
+}
+.icon-btn:focus-visible {
+  outline-offset: -2px;
+}
+.icon-btn:disabled {
+  color: var(--text-disabled);
+}
+.icon-btn.sm {
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- profile avatar (features spec F0.6; same recipe as pages/common/page.css) ---------- */
+.profile-avatar {
+  --avatar-ring: var(--swatch-rain);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid transparent; /* keeps the boundary in forced colours */
+  background-color: var(--surface-sunken);
+  box-shadow: inset 0 0 0 2px var(--avatar-ring);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+}
+.profile-avatar[data-accent="rain"] { --avatar-ring: var(--swatch-rain); }
+.profile-avatar[data-accent="sky"] { --avatar-ring: var(--swatch-sky); }
+.profile-avatar[data-accent="storm"] { --avatar-ring: var(--swatch-storm); }
+.profile-avatar[data-accent="dawn"] { --avatar-ring: var(--swatch-dawn); }
+.profile-avatar[data-accent="ember"] { --avatar-ring: var(--swatch-ember); }
+.profile-avatar[data-accent="moss"] { --avatar-ring: var(--swatch-moss); }
+.profile-avatar[data-size="sm"] {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+html[data-density="compact"] .profile-avatar[data-size="sm"] {
+  width: 20px;
+  height: 20px;
+}
+.profile-avatar[data-size="md"] {
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-md);
+  font-size: var(--text-lg);
+}
+.profile-avatar[data-size="lg"] {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-lg);
+  font-size: var(--text-2xl);
+}
+@media (forced-colors: active) {
+  .profile-avatar {
+    border-color: CanvasText;
+  }
+}
+
+/* ---------- buttons and fields used inside bubbles (9.2 recipes) ---------- */
+.btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--input-h);
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color var(--dur-instant) linear, color var(--dur-instant) linear, border-color var(--dur-instant) linear;
+}
+.btn-primary {
+  background-color: var(--accent);
+  color: var(--text-on-accent);
+}
+.btn-primary:hover {
+  background-color: var(--accent-hover);
+}
+.btn-primary:active {
+  background-color: var(--accent-press);
+}
+.btn-primary:disabled {
+  background-color: var(--surface-sunken);
+  color: var(--text-disabled);
+}
+.btn-secondary {
+  border-color: var(--border-strong);
+}
+.btn-secondary:hover {
+  background-color: var(--state-hover);
+}
+.btn-secondary:active {
+  background-color: var(--state-press);
+}
+.btn-secondary:disabled {
+  border-color: var(--border-subtle);
+  color: var(--text-disabled);
+}
+.btn-ghost {
+  padding: 0 10px;
+  color: var(--accent-text);
+}
+.btn-ghost.danger {
+  color: var(--danger);
+}
+.btn-ghost:hover {
+  background-color: var(--state-hover);
+}
+.btn-ghost:active {
+  background-color: var(--state-press);
+}
+.btn-ghost:disabled {
+  color: var(--text-disabled);
+}
+.btn.compact {
+  height: var(--space-6);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.field-label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+.text-input,
+.select-input {
+  width: 100%;
+  height: var(--input-h);
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--field-bg);
+  color: var(--text-primary);
+  transition: border-color var(--dur-instant) linear, background-color var(--dur-instant) linear;
+}
+.text-input:hover,
+.select-input:hover {
+  border-color: var(--text-secondary);
+}
+.text-input:focus,
+.select-input:focus {
+  background-color: var(--field-bg-focus);
+  border-color: var(--accent);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+.text-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.field-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--danger);
+}
+.select-wrap {
+  position: relative;
+  display: block;
+}
+.select-input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 30px;
+}
+.select-wrap > .icon {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-primary);
+}
+.checkbox-row input {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+@keyframes nb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes nb-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes nb-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------- fullscreen (4.6) ---------- */
+html[data-fullscreen="true"] #chrome {
+  display: none;
+}
+html[data-fullscreen="true"][data-chrome-reveal="true"] #chrome {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  box-shadow: var(--shadow-3);
+  animation: nb-fade-in var(--dur-fast) var(--ease-out);
+}
+
+/* ---------- forced colours: state must not depend on backgrounds or shadows ---------- */
+@media (forced-colors: active) {
+  .tab[aria-selected="true"],
+  .omnibox,
+  .popover,
+  #findbar,
+  .toast {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .tab::after,
+  .dl-fill,
+  .dl-bar-fill,
+  .dl-dot,
+  .tab[data-attention] .tab-icon::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .omni-row[aria-selected="true"],
+  .menu-row:focus,
+  .menu-row[data-current],
+  .icon-btn[aria-expanded="true"],
+  .bm-chip[aria-expanded="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

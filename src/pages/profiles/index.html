@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src nimbus:; style-src nimbus: 'unsafe-inline'; img-src nimbus: data: blob: https: http:; font-src nimbus:; connect-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profiles</title>
+  <link rel="stylesheet" href="nimbus://shared/tokens.css">
+  <link rel="stylesheet" href="nimbus://common/page.css">
+  <link rel="stylesheet" href="profiles.css">
+  <script src="nimbus://common/boot.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="sidebar" id="sidebar" aria-label="Nimbus pages">
+      <a class="brand" href="nimbus://newtab/"><span class="icon logo-mark" data-icon="logo" data-icon-size="24"></span><span class="wordmark">Nimbus</span></a>
+      <ul class="nav-list">
+        <li><a class="nav-item" href="nimbus://bookmarks/"><span class="icon" data-icon="bookmark"></span><span>Bookmarks</span></a></li>
+        <li><a class="nav-item" href="nimbus://history/"><span class="icon" data-icon="history"></span><span>History</span></a></li>
+        <li><a class="nav-item" href="nimbus://downloads/"><span class="icon" data-icon="download"></span><span>Downloads</span></a></li>
+        <li><a class="nav-item" href="nimbus://profiles/" aria-current="page"><span class="icon" data-icon="profile"></span><span>Profiles</span></a></li>
+        <li><a class="nav-item" href="nimbus://settings/"><span class="icon" data-icon="settings"></span><span>Settings</span></a></li>
+      </ul>
+    </nav>
+    <main class="main">
+      <header class="page-header" id="page-header">
+        <h1>Profiles</h1>
+        <div class="page-actions">
+          <button class="btn btn-primary" id="add-profile" type="button"><span class="icon" data-icon="plus"></span><span>Add profile</span></button>
+        </div>
+      </header>
+      <header class="picker-header" id="picker-header">
+        <span class="icon logo-mark picker-logo" data-icon="logo" data-icon-size="40"></span>
+        <h1>Choose a profile</h1>
+        <p class="picker-lead">Each profile keeps its own bookmarks, history, passwords and sign-ins.</p>
+      </header>
+      <div class="page-body">
+        <div class="page-content">
+          <div id="job"></div>
+          <ul class="profile-grid" id="grid" aria-label="Profiles"></ul>
+          <div id="state"></div>
+          <div class="picker-add" id="picker-add">
+            <button class="btn btn-secondary" id="add-profile-picker" type="button"><span class="icon" data-icon="plus"></span><span>Add profile</span></button>
+          </div>
+          <section class="card startup-card" aria-label="Start-up">
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <span class="settings-row-label" id="ask-label">Ask which profile to use when Nimbus starts</span>
+                <span class="settings-row-desc" id="ask-desc">Shows your profiles before any window opens.</span>
+              </div>
+              <div class="settings-row-control"><button class="switch" id="ask-switch" type="button" role="switch" aria-checked="false" aria-labelledby="ask-label" aria-describedby="ask-desc" disabled></button></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="nimbus://shared/icons.js"></script>
+  <script src="nimbus://common/mock.js"></script>
+  <script src="nimbus://common/page.js"></script>
+  <script src="profiles.js"></script>
+</body>
+</html>

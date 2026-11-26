@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src nimbus:; style-src nimbus: 'unsafe-inline'; img-src nimbus: data: blob: https: http:; font-src nimbus:; connect-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bookmarks</title>
+  <link rel="stylesheet" href="nimbus://shared/tokens.css">
+  <link rel="stylesheet" href="nimbus://common/page.css">
+  <link rel="stylesheet" href="bookmarks.css">
+  <script src="nimbus://common/boot.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="sidebar" aria-label="Nimbus pages">
+      <a class="brand" href="nimbus://newtab/"><span class="icon logo-mark" data-icon="logo" data-icon-size="24"></span><span class="wordmark">Nimbus</span></a>
+      <ul class="nav-list">
+        <li><a class="nav-item" href="nimbus://bookmarks/" aria-current="page"><span class="icon" data-icon="bookmark"></span><span>Bookmarks</span></a></li>
+        <li><a class="nav-item" href="nimbus://history/"><span class="icon" data-icon="history"></span><span>History</span></a></li>
+        <li><a class="nav-item" href="nimbus://downloads/"><span class="icon" data-icon="download"></span><span>Downloads</span></a></li>
+        <li><a class="nav-item" href="nimbus://profiles/"><span class="icon" data-icon="profile"></span><span>Profiles</span></a></li>
+        <li><a class="nav-item" href="nimbus://settings/"><span class="icon" data-icon="settings"></span><span>Settings</span></a></li>
+      </ul>
+    </nav>
+    <main class="main">
+      <header class="page-header">
+        <h1>Bookmarks</h1>
+        <div class="page-actions">
+          <div class="search-field" role="search">
+            <span class="icon search-field-icon" data-icon="search"></span>
+            <input class="input" id="search" type="search" placeholder="Search bookmarks" aria-label="Search bookmarks" autocomplete="off" spellcheck="false">
+            <button class="search-clear" type="button" aria-label="Clear search" title="Clear search" hidden><span class="icon" data-icon="close" data-icon-size="12"></span></button>
+          </div>
+          <button class="btn btn-secondary" id="new-folder" type="button"><span class="icon" data-icon="folder-plus"></span><span>New folder</span></button>
+          <button class="btn btn-primary" id="add-bookmark" type="button"><span class="icon" data-icon="plus"></span><span>Add bookmark</span></button>
+        </div>
+      </header>
+      <div class="page-body">
+        <div class="page-content">
+          <div class="bm-layout">
+            <nav class="bm-tree" id="tree" aria-label="Folders"></nav>
+            <section class="bm-list" aria-label="Bookmarks in the selected folder">
+              <div class="bm-crumbs" id="crumbs"></div>
+              <div id="list"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="nimbus://shared/icons.js"></script>
+  <script src="nimbus://common/mock.js"></script>
+  <script src="nimbus://common/page.js"></script>
+  <script src="bookmarks.js"></script>
+</body>
+</html>

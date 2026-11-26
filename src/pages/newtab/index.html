@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src nimbus:; style-src nimbus: 'unsafe-inline'; img-src nimbus: data: blob: https: http:; font-src nimbus:; connect-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New tab</title>
+  <link rel="stylesheet" href="nimbus://shared/tokens.css">
+  <link rel="stylesheet" href="nimbus://common/page.css">
+  <link rel="stylesheet" href="newtab.css">
+  <script src="nimbus://common/boot.js"></script>
+</head>
+<body class="newtab">
+  <main class="nt-column" id="nt-main">
+    <h1 class="sr-only" id="nt-title">New tab</h1>
+
+    <section class="nt-private" id="nt-private" aria-labelledby="nt-private-title" hidden>
+      <div class="nt-private-plate"><span class="icon" data-icon="private" data-icon-size="40"></span></div>
+      <h1 id="nt-private-title">Private window</h1>
+      <p>Nimbus won't keep your history, cookies or site data from this window after you close it. Files you download and bookmarks you add are kept.</p>
+      <p>Websites, your internet provider, and your school or workplace may still be able to see what you do.</p>
+    </section>
+
+    <section class="nt-clock" id="nt-clock" aria-label="Clock and greeting" hidden>
+      <time class="nt-time" id="nt-time"></time>
+      <p class="nt-greeting" id="nt-greeting"></p>
+    </section>
+
+    <form class="nt-search" id="nt-search" role="search" autocomplete="off">
+      <span class="icon nt-search-icon" data-icon="search" data-icon-size="20"></span>
+      <input class="nt-search-input" id="nt-search-input" type="text" aria-label="Search the web" placeholder="Search the web" spellcheck="false" autocomplete="off" autocapitalize="off" enterkeyhint="search">
+    </form>
+
+    <section class="nt-shortcuts" id="nt-shortcuts" aria-labelledby="nt-shortcuts-title" hidden>
+      <h2 class="sr-only" id="nt-shortcuts-title">Shortcuts</h2>
+      <ul class="nt-tiles" id="nt-tiles"></ul>
+      <p class="nt-hint" id="nt-first-run" hidden>Sites you visit often will appear here.</p>
+    </section>
+
+    <section class="nt-recent" id="nt-recent" aria-labelledby="nt-recent-title" hidden>
+      <h2 id="nt-recent-title">Recent bookmarks</h2>
+      <ul class="nt-chips" id="nt-chips"></ul>
+    </section>
+  </main>
+
+  <button class="icon-btn nt-customise" id="nt-customise" type="button" aria-label="Customise this page" title="Customise this page" aria-haspopup="menu" aria-expanded="false" hidden>
+    <span class="icon" data-icon="settings"></span>
+  </button>
+
+  <script src="nimbus://shared/icons.js"></script>
+  <script src="nimbus://common/mock.js"></script>
+  <script src="nimbus://common/page.js"></script>
+  <script src="newtab.js"></script>
+</body>
+</html>

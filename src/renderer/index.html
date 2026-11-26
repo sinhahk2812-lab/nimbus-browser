@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http: nimbus:; font-src 'self'">
+  <title>Nimbus</title>
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/tabs.css">
+  <link rel="stylesheet" href="css/toolbar.css">
+  <link rel="stylesheet" href="css/content.css">
+  <link rel="stylesheet" href="css/popovers.css">
+  <script src="js/mock.js"></script>
+  <script src="js/boot.js"></script>
+</head>
+<body>
+  <div id="chrome">
+    <div id="tabstrip">
+      <button id="profile-chip" class="profile-chip" type="button" aria-haspopup="menu" aria-expanded="false" data-compact="true"><span class="profile-avatar" data-size="sm" aria-hidden="true"></span><span class="profile-chip-label" hidden></span></button>
+      <div id="private-badge" role="img" aria-label="Private window" hidden><span class="icon" data-icon="private" data-icon-size="14"></span><span class="private-badge-label">Private</span></div>
+      <div id="tablist" role="tablist" aria-label="Tabs" aria-orientation="horizontal">
+        <div id="pinned-tabs" role="presentation"></div>
+        <div id="tabs" role="presentation"></div>
+      </div>
+      <button id="new-tab-btn" class="icon-btn" type="button" aria-label="New tab"><span class="icon" data-icon="plus"></span></button>
+      <button id="all-tabs-btn" class="icon-btn" type="button" aria-label="Show all tabs" title="Show all tabs" aria-haspopup="menu" aria-expanded="false" hidden><span class="icon" data-icon="chevron-down"></span></button>
+      <div id="tabstrip-drag"></div>
+    </div>
+    <div id="toolbar" role="toolbar" aria-label="Navigation">
+      <button id="btn-back" class="icon-btn" type="button" aria-label="Back" disabled><span class="icon" data-icon="back"></span></button>
+      <button id="btn-forward" class="icon-btn" type="button" aria-label="Forward" disabled><span class="icon" data-icon="forward"></span></button>
+      <button id="btn-reload" class="icon-btn" type="button" aria-label="Reload"><span class="icon" data-icon="reload"></span></button>
+      <button id="btn-home" class="icon-btn" type="button" aria-label="Home" hidden><span class="icon" data-icon="home"></span></button>
+      <div id="omnibox" class="omnibox">
+        <button id="site-chip" class="site-chip" type="button" disabled aria-hidden="true"><span class="icon" data-icon="search" data-icon-size="14"></span><span class="site-chip-label" hidden></span></button>
+        <div class="omnibox-field">
+          <div id="omnibox-display" aria-hidden="true"></div>
+          <input id="omnibox-input" type="text" role="combobox" aria-label="Address and search bar"
+                 aria-autocomplete="both" aria-expanded="false" aria-controls="omnibox-list"
+                 spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Search or enter address">
+        </div>
+        <button id="zoom-chip" class="omnibox-chip" type="button" hidden></button>
+        <button id="btn-star" class="omnibox-btn" type="button" aria-label="Bookmark this page" aria-pressed="false" hidden><span class="icon" data-icon="star"></span></button>
+      </div>
+      <button id="btn-downloads" class="icon-btn" type="button" aria-label="Downloads" aria-haspopup="dialog" aria-expanded="false"><span class="icon" data-icon="download"></span><span class="dl-track" hidden><span class="dl-fill"></span></span><span class="dl-dot" hidden></span></button>
+      <button id="btn-menu" class="icon-btn" type="button" aria-label="Nimbus menu" title="Nimbus menu" aria-haspopup="menu" aria-expanded="false"><span class="icon" data-icon="menu"></span></button>
+    </div>
+    <div id="bookmarks-bar" role="toolbar" aria-label="Bookmarks" hidden></div>
+  </div>
+  <main id="content">
+    <div id="panels"></div>
+    <div id="fs-hotzone" aria-hidden="true"></div>
+    <div id="findbar" role="search" aria-label="Find in page" hidden></div>
+    <div id="status-bubble" aria-hidden="true" hidden></div>
+    <div id="toasts" role="status" aria-live="polite"></div>
+  </main>
+  <div id="layer"></div>
+
+  <script src="../shared/icons.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/popovers.js"></script>
+  <script src="js/tabs.js"></script>
+  <script src="js/toolbar.js"></script>
+  <script src="js/omnibox.js"></script>
+  <script src="js/bookmarks.js"></script>
+  <script src="js/downloads.js"></script>
+  <script src="js/find.js"></script>
+  <script src="js/permissions.js"></script>
+  <script src="js/menus.js"></script>
+  <script src="js/profiles.js"></script>
+  <script src="js/commands.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

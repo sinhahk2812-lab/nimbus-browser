@@ -1,0 +1,447 @@
+'use strict';
+
+/**
+ * IPC surface (spec 2.2.1 / 2.2.2, features spec F0.4).
+ *
+ * Every handler validates its sender and names the callers it accepts:
+ *   'chrome'       – the browser UI document (file://…/src/renderer/index.html)
+ *                    in the main frame of a window this process created;
+ *   'page'         – a top-level nimbus:// document inside one of our tabs;
+ *   'page:<host>'  – only that internal page (e.g. 'page:profiles');
+ *   'picker'       – the stand-alone Profiles window;
+ *   'web'          – a top-level http(s) document inside one of our tabs
+ *                    (no channel accepts it yet).
+ * Anything else is rejected.
+ *
+ * The profile of a request is always the profile of the sender's window;
+ * no data channel takes a profile id.
+ */
+
+const { fileURLToPath } = require('url');
+const path = require('path');
+const { ipcMain, app, dialog, session, webContents: allWebContents } = require('electron');
+const urls = require('./urls');
+const { RENDERER_INDEX } = require('./windows');
+
+const HISTORY_THROTTLE_MS = 500;
+
+function samePath(a, b) {
+  const left = path.resolve(a);
+  const right = path.resolve(b);
+  return process.platform === 'win32' || process.platform === 'darwin'
+    ? left.toLowerCase() === right.toLowerCase()
+    : left === right;
+}
+
+function isChromeUrl(url) {
+  const parsed = urls.parse(url);
+  if (!parsed || parsed.protocol !== 'file:') return false;
+  parsed.hash = '';
+  parsed.search = '';
+  try {
+    return samePath(fileURLToPath(parsed.href), RENDERER_INDEX);
+  } catch (err) {
+    return false;
+  }
+}
+
+const CHROME = ['chrome'];
+const PAGE = ['page'];
+const BOTH = ['chrome', 'page'];
+const PROFILES_ANY = ['chrome', 'page:profiles', 'picker'];
+const PROFILES_MANAGE = ['page:profiles', 'picker'];
+const PROFILES_PAGE_PREFIX = 'nimbus://profiles/';
+
+function create(ctx) {
+  /**
+   * Work out who is calling.
+   * @returns {{kind: 'chrome'|'page'|'picker'|'web', record: object|null, sender: Electron.WebContents, host: string}|null}
+   */
+  function identify(event) {
+    const sender = event.sender;
+    let frame = null;
+    try {
+      frame = event.senderFrame;
+    } catch (err) {
+      frame = null;
+    }
+    if (!sender || sender.isDestroyed() || !frame) return null;
+    let frameUrl = '';
+    let isTop = false;
+    try {
+      frameUrl = frame.url;
+      isTop = frame.parent === null;
+    } catch (err) {
+      return null;
+    }
+    if (!isTop) return null;
+
+    const chromeRecord = ctx.windows.byChromeContents(sender);
+    if (chromeRecord) {
+      return isChromeUrl(frameUrl) ? { kind: 'chrome', record: chromeRecord, sender, host: '' } : null;
+    }
+    if (ctx.picker && ctx.picker.isContents(sender)) {
+      return frameUrl.slice(0, PROFILES_PAGE_PREFIX.length).toLowerCase() === PROFILES_PAGE_PREFIX
+        ? { kind: 'picker', record: null, sender, host: 'profiles' }
+        : null;
+    }
+    const guestRecord = ctx.windows.forGuest(sender);
+    if (!guestRecord) return null;
+    if (urls.isInternalUrl(frameUrl)) {
+      return { kind: 'page', record: guestRecord, sender, host: urls.hostOf(frameUrl) };
+    }
+    if (/^https?:\/\//i.test(frameUrl)) return { kind: 'web', record: guestRecord, sender, host: '' };
+    return null;
+  }
+
+  function allowed(caller, scopes) {
+    if (!caller || !Array.isArray(scopes)) return false;
+    for (const scope of scopes) {
+      if (scope === caller.kind) return true;
+      if (caller.kind === 'page' && scope === 'page:' + caller.host) return true;
+    }
+    return false;
+  }
+
+  /**
+   * @param {string} channel
+   * @param {string[]} scopes callers that may use the channel
+   * @param {Function} fn (caller, ...args)
+   */
+  function handle(channel, scopes, fn) {
+    ipcMain.handle('nimbus:' + channel, async (event, ...args) => {
+      const caller = identify(event);
+      if (!allowed(caller, scopes)) {
+        throw new Error('nimbus: this caller may not use ' + channel);
+      }
+      return fn(caller, ...args);
+    });
+  }
+
+  function handleSync(channel, scopes, fn) {
+    ipcMain.on('nimbus:' + channel, (event) => {
+      let value = null;
+      try {
+        const caller = identify(event);
+        if (allowed(caller, scopes)) value = fn(caller);
+      } catch (err) {
+        value = null;
+      }
+      event.returnValue = value;
+    });
+  }
+
+  /** Every open nimbus:// tab with the window record that hosts it. */
+  function internalGuests() {
+    const out = [];
+    for (const wc of allWebContents.getAllWebContents()) {
+      try {
+        if (wc.isDestroyed() || wc.getType() !== 'webview') continue;
+        const url = wc.getURL();
+        if (!urls.isInternalUrl(url)) continue;
+        const record = ctx.windows.forGuest(wc);
+        if (record) out.push({ wc, record, url });
+      } catch (err) {
+        // The tab went away while we were listing.
+      }
+    }
+    return out;
+  }
+
+  function sendTo(wc, channel, payload) {
+    try {
+      if (!wc.isDestroyed()) wc.send(channel, payload);
+    } catch (err) {
+      // The tab went away between the listing and the send.
+    }
+  }
+
+  /** Send to every browser UI and every open nimbus:// page (app-wide events). */
+  function broadcast(channel, payload) {
+    for (const record of ctx.windows.all()) ctx.windows.send(record, channel, payload);
+    for (const guest of internalGuests()) sendTo(guest.wc, channel, payload);
+  }
+
+  /**
+   * Send to every browser UI of one profile (its private windows included)
+   * and to every nimbus:// page those windows host.
+   */
+  function broadcastProfile(profileId, channel, payload) {
+    for (const record of ctx.windows.all()) {
+      if (record.profileId === profileId) ctx.windows.send(record, channel, payload);
+    }
+    for (const guest of internalGuests()) {
+      if (guest.record.profileId === profileId) sendTo(guest.wc, channel, payload);
+    }
+  }
+
+  /**
+   * Call `fn(send, record)` for everything that shows the list of profiles:
+   * every browser UI, every nimbus://profiles/ tab (record = host window) and
+   * the picker (record = null). `pagesOnly` leaves the browser UIs out.
+   */
+  function eachProfilesReceiver(fn, pagesOnly) {
+    if (!pagesOnly) {
+      for (const record of ctx.windows.all()) {
+        fn((channel, payload) => ctx.windows.send(record, channel, payload), record);
+      }
+    }
+    for (const guest of internalGuests()) {
+      if (guest.url.slice(0, PROFILES_PAGE_PREFIX.length).toLowerCase() !== PROFILES_PAGE_PREFIX) continue;
+      fn((channel, payload) => sendTo(guest.wc, channel, payload), guest.record);
+    }
+    const pickerContents = ctx.picker ? ctx.picker.contents() : null;
+    if (pickerContents) fn((channel, payload) => sendTo(pickerContents, channel, payload), null);
+  }
+
+  function throttle(fn, interval) {
+    let last = 0;
+    let timer = null;
+    return () => {
+      const wait = interval - (Date.now() - last);
+      if (wait <= 0) {
+        last = Date.now();
+        fn();
+      } else if (!timer) {
+        timer = setTimeout(() => {
+          timer = null;
+          last = Date.now();
+          fn();
+        }, wait);
+      }
+    };
+  }
+
+  /** Change notifications of one profile's store reach only that profile's windows. */
+  function watchRuntime(runtime) {
+    const id = runtime.id;
+    const store = runtime.store;
+    store.settings.on('change', (settings) => {
+      if (!runtime.dead) broadcastProfile(id, 'nimbus:settings:changed', settings);
+    });
+    store.bookmarks.on('change', () => {
+      if (!runtime.dead) broadcastProfile(id, 'nimbus:bookmarks:changed');
+    });
+    store.history.on('change', throttle(() => {
+      if (!runtime.dead) broadcastProfile(id, 'nimbus:history:changed');
+    }, HISTORY_THROTTLE_MS));
+  }
+
+  /** The runtime (store, session) of the caller's profile. */
+  function runtimeOf(caller) {
+    const runtime = ctx.profiles.of(caller.record);
+    if (!runtime) throw new Error('nimbus: this window has no profile');
+    return runtime;
+  }
+
+  function storeOf(caller) {
+    return runtimeOf(caller).store;
+  }
+
+  function install() {
+    /* ---- synchronous bootstrap --------------------------------------- */
+    const profileOf = (caller) => {
+      const meta = ctx.profiles.get(caller.record.profileId);
+      return meta ? ctx.profiles.publicProfile(meta) : null;
+    };
+    handleSync('bootstrap:chrome', CHROME, (caller) => ({
+      settings: storeOf(caller).settings.get(),
+      isPrivate: caller.record.isPrivate,
+      platform: process.platform,
+      partition: caller.record.partition,
+      profile: profileOf(caller),
+      profileCount: ctx.profiles.count()
+    }));
+    handleSync('bootstrap:page', ['page', 'picker'], (caller) => {
+      if (caller.kind === 'picker') {
+        // The picker belongs to no profile; it borrows the look of the last used one.
+        const runtime = ctx.profiles.runtime(ctx.profiles.lastUsedId()) || ctx.profiles.runtime(ctx.profiles.all()[0].id);
+        return {
+          settings: runtime.store.settings.get(),
+          isPrivate: false,
+          platform: process.platform,
+          profile: null,
+          picker: true
+        };
+      }
+      return {
+        settings: storeOf(caller).settings.get(),
+        isPrivate: caller.record.isPrivate,
+        platform: process.platform,
+        profile: profileOf(caller),
+        picker: false
+      };
+    });
+
+    /* ---- window (browser UI only) ------------------------------------ */
+    const liveWindow = (caller) => (caller.record.win.isDestroyed() ? null : caller.record.win);
+    handle('win:minimize', CHROME, (caller) => {
+      const win = liveWindow(caller);
+      if (win) win.minimize();
+    });
+    handle('win:toggleMaximize', CHROME, (caller) => {
+      const win = liveWindow(caller);
+      if (!win) return;
+      if (win.isMaximized()) win.unmaximize();
+      else win.maximize();
+    });
+    handle('win:close', CHROME, (caller) => {
+      const win = liveWindow(caller);
+      if (win) win.close();
+    });
+    handle('win:toggleFullscreen', CHROME, (caller) => {
+      const win = liveWindow(caller);
+      if (win) win.setFullScreen(!win.isFullScreen());
+    });
+    // New windows always belong to the caller's profile.
+    handle('win:newWindow', CHROME, (caller, url) => {
+      ctx.windows.createWindow({ profileId: caller.record.profileId, urls: typeof url === 'string' && url ? [url] : [] });
+    });
+    handle('win:newPrivateWindow', CHROME, (caller, url) => {
+      ctx.windows.createWindow({ profileId: caller.record.profileId, urls: typeof url === 'string' && url ? [url] : [], isPrivate: true });
+    });
+    handle('win:setTitleBarTheme', CHROME, (caller, theme) => {
+      ctx.windows.setTitleBarTheme(caller.record, theme);
+    });
+
+    /* ---- settings ----------------------------------------------------- */
+    handle('settings:get', BOTH, (caller) => storeOf(caller).settings.get());
+    handle('settings:set', BOTH, (caller, patch) => storeOf(caller).settings.set(patch));
+
+    /* ---- bookmarks ---------------------------------------------------- */
+    handle('bookmarks:list', BOTH, (caller) => storeOf(caller).bookmarks.list());
+    handle('bookmarks:add', BOTH, (caller, input) => storeOf(caller).bookmarks.add(input));
+    handle('bookmarks:addFolder', BOTH, (caller, input) => storeOf(caller).bookmarks.addFolder(input));
+    handle('bookmarks:update', BOTH, (caller, id, patch) => storeOf(caller).bookmarks.update(id, patch));
+    handle('bookmarks:remove', BOTH, (caller, id) => storeOf(caller).bookmarks.remove(id));
+    handle('bookmarks:move', BOTH, (caller, id, target) => storeOf(caller).bookmarks.move(id, target));
+    handle('bookmarks:findByUrl', BOTH, (caller, url) => storeOf(caller).bookmarks.findByUrl(url));
+
+    /* ---- history ------------------------------------------------------ */
+    handle('history:search', BOTH, (caller, options) => storeOf(caller).history.search(options));
+    handle('history:remove', BOTH, (caller, id) => storeOf(caller).history.remove(id));
+    handle('history:clear', BOTH, (caller, options) => storeOf(caller).history.clear(options));
+    handle('history:suggest', BOTH, (caller, query, limit) => storeOf(caller).history.suggest(query, limit));
+    handle('history:topSites', BOTH, (caller, limit) => storeOf(caller).history.topSites(limit));
+
+    /* ---- downloads ---------------------------------------------------- */
+    handle('downloads:list', BOTH, (caller) => ctx.downloads.list(runtimeOf(caller)));
+    handle('downloads:pause', BOTH, (caller, id) => ctx.downloads.pause(runtimeOf(caller), id));
+    handle('downloads:resume', BOTH, (caller, id) => ctx.downloads.resume(runtimeOf(caller), id));
+    handle('downloads:cancel', BOTH, (caller, id) => ctx.downloads.cancel(runtimeOf(caller), id));
+    handle('downloads:open', BOTH, (caller, id) => ctx.downloads.open(runtimeOf(caller), id));
+    handle('downloads:showInFolder', BOTH, (caller, id) => ctx.downloads.showInFolder(runtimeOf(caller), id));
+    handle('downloads:remove', BOTH, (caller, id) => ctx.downloads.remove(runtimeOf(caller), id));
+    handle('downloads:clearFinished', BOTH, (caller) => ctx.downloads.clearFinished(runtimeOf(caller)));
+
+    /* ---- session (browser UI only) ------------------------------------ */
+    handle('session:load', CHROME, (caller) => ctx.windows.bootTabs(caller.record));
+    handle('session:save', CHROME, (caller, state) => {
+      // A window that is closing because its profile is being deleted has nothing to save to.
+      const runtime = ctx.profiles.of(caller.record);
+      if (runtime && !caller.record.isPrivate) runtime.store.session.save(state);
+    });
+
+    /* ---- search suggestions ------------------------------------------- */
+    handle('suggest:search', BOTH, (caller, query) => {
+      if (caller.record.isPrivate) return [];
+      return ctx.suggest.search(runtimeOf(caller), query);
+    });
+
+    /* ---- clear browsing data ------------------------------------------ */
+    handle('data:clear', BOTH, async (caller, options) => {
+      const opts = options && typeof options === 'object' ? options : {};
+      const since = Number.isFinite(opts.since) && opts.since > 0 ? opts.since : 0;
+      const runtime = runtimeOf(caller);
+      const ses = runtime.session();
+      if (opts.history) runtime.store.history.clear({ since });
+      if (opts.downloads) ctx.downloads.clearSince(runtime, since);
+      if (opts.cookies) {
+        await ses.clearStorageData().catch(() => {});
+        await ses.clearAuthCache().catch(() => {});
+        ctx.permissions.clearRemembered(runtime);
+      }
+      if (opts.cache) {
+        await ses.clearCache().catch(() => {});
+        await ses.clearCodeCaches({}).catch(() => {});
+        await ses.clearHostResolverCache().catch(() => {});
+        // Favicons shown by the browser UI of every profile live here.
+        await session.defaultSession.clearCache().catch(() => {});
+      }
+      return { ok: true };
+    });
+
+    /* ---- native menus (browser UI only) ------------------------------- */
+    handle('menu:popup', CHROME, (caller, templateId, context, position) =>
+      ctx.contextMenu.popupTemplate(caller.record, templateId, context, position));
+
+    /* ---- permissions (browser UI only) -------------------------------- */
+    handle('permissions:respond', CHROME, (caller, id, allow, remember) => {
+      ctx.permissions.respond(caller.record, id, allow === true, remember === true);
+    });
+
+    /* ---- internal pages only ------------------------------------------ */
+    handle('page:openUrl', PAGE, (caller, url, options) => {
+      if (typeof url !== 'string' || !urls.isAllowedTabUrl(url)) return;
+      const opts = options && typeof options === 'object' ? options : {};
+      if (opts.newTab) {
+        ctx.windows.openTab(caller.record, url.trim(), !!opts.background);
+      } else if (!caller.sender.isDestroyed()) {
+        caller.sender.loadURL(url.trim()).catch(() => {});
+      }
+    });
+    handle('page:chooseDownloadFolder', PAGE, async (caller) => {
+      const win = liveWindow(caller);
+      if (!win) return null;
+      const result = await dialog.showOpenDialog(win, {
+        title: 'Choose download folder',
+        defaultPath: storeOf(caller).settings.get().downloadPath,
+        buttonLabel: 'Select folder',
+        properties: ['openDirectory', 'createDirectory']
+      });
+      if (result.canceled || !result.filePaths.length) return null;
+      return result.filePaths[0];
+    });
+    handle('page:appInfo', PAGE, (caller) => ({
+      name: 'Nimbus',
+      version: app.getVersion(),
+      electron: process.versions.electron,
+      chrome: process.versions.chrome
+    }));
+    handle('shortcuts:list', PAGE, (caller) => storeOf(caller).shortcuts.list());
+    handle('shortcuts:save', PAGE, (caller, list) => {
+      storeOf(caller).shortcuts.save(list);
+    });
+    installProfiles();
+  }
+
+  /* ---- profiles (F1.10, F2.6) ----------------------------------------- */
+  function installProfiles() {
+    handle('profiles:list', PROFILES_ANY, (caller) => ctx.profiles.listFor(caller.record));
+    handle('profiles:open', PROFILES_ANY, (caller, id, options) => {
+      const opts = options && typeof options === 'object' ? options : {};
+      const fromPicker = caller.kind === 'picker';
+      const result = ctx.profiles.open(typeof id === 'string' ? id : '', {
+        // Only the Profiles page may force a second window.
+        newWindow: caller.kind !== 'chrome' && opts.newWindow === true,
+        urls: fromPicker ? ctx.picker.heldUrls() : []
+      });
+      if (fromPicker && result.ok) ctx.picker.chosen();
+      return result;
+    });
+    handle('profiles:create', PROFILES_MANAGE, (caller, input) => {
+      const result = ctx.profiles.create(input);
+      if (caller.kind === 'picker' && result.ok) ctx.picker.chosen();
+      return result;
+    });
+    handle('profiles:update', PROFILES_MANAGE, (caller, id, patch) => ctx.profiles.update(typeof id === 'string' ? id : '', patch));
+    handle('profiles:remove', PROFILES_MANAGE, (caller, id) => ctx.profiles.remove(typeof id === 'string' ? id : '', caller));
+    handle('profiles:setAskAtStartup', PROFILES_MANAGE, (caller, on) => ctx.profiles.setAskAtStartup(on === true));
+    handle('profiles:clone', PROFILES_MANAGE, (caller, id, options) => ctx.clone.start(typeof id === 'string' ? id : '', options, caller));
+    handle('profiles:cancelClone', PROFILES_MANAGE, (caller, jobId) => ctx.clone.cancel(jobId));
+  }
+
+  return { install, installProfiles, broadcast, broadcastProfile, eachProfilesReceiver, watchRuntime };
+}
+
+module.exports = { create };

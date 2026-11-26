@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src nimbus:; style-src nimbus: 'unsafe-inline'; img-src nimbus: data: blob: https: http:; font-src nimbus:; connect-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Downloads</title>
+  <link rel="stylesheet" href="nimbus://shared/tokens.css">
+  <link rel="stylesheet" href="nimbus://common/page.css">
+  <link rel="stylesheet" href="downloads.css">
+  <script src="nimbus://common/boot.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="sidebar" aria-label="Nimbus pages">
+      <a class="brand" href="nimbus://newtab/"><span class="icon logo-mark" data-icon="logo" data-icon-size="24"></span><span class="wordmark">Nimbus</span></a>
+      <ul class="nav-list">
+        <li><a class="nav-item" href="nimbus://bookmarks/"><span class="icon" data-icon="bookmark"></span><span>Bookmarks</span></a></li>
+        <li><a class="nav-item" href="nimbus://history/"><span class="icon" data-icon="history"></span><span>History</span></a></li>
+        <li><a class="nav-item" href="nimbus://downloads/" aria-current="page"><span class="icon" data-icon="download"></span><span>Downloads</span></a></li>
+        <li><a class="nav-item" href="nimbus://profiles/"><span class="icon" data-icon="profile"></span><span>Profiles</span></a></li>
+        <li><a class="nav-item" href="nimbus://settings/"><span class="icon" data-icon="settings"></span><span>Settings</span></a></li>
+      </ul>
+    </nav>
+    <main class="main">
+      <header class="page-header">
+        <h1>Downloads</h1>
+        <div class="page-actions">
+          <div class="search-field" role="search">
+            <span class="icon search-field-icon" data-icon="search"></span>
+            <input class="input" id="search" type="search" placeholder="Search downloads" aria-label="Search downloads" autocomplete="off" spellcheck="false">
+            <button class="search-clear" type="button" aria-label="Clear search" title="Clear search" hidden><span class="icon" data-icon="close" data-icon-size="12"></span></button>
+          </div>
+          <button class="btn btn-secondary" id="clear-finished" type="button" disabled>Clear finished</button>
+        </div>
+      </header>
+      <div class="page-body">
+        <div class="page-content">
+          <ul class="card dl-list" id="list" hidden></ul>
+          <div id="state"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="nimbus://shared/icons.js"></script>
+  <script src="nimbus://common/mock.js"></script>
+  <script src="nimbus://common/page.js"></script>
+  <script src="downloads.js"></script>
+</body>
+</html>

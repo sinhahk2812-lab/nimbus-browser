@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src nimbus:; style-src nimbus: 'unsafe-inline'; img-src nimbus: data: blob: https: http:; font-src nimbus:; connect-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Problem loading page</title>
+  <link rel="stylesheet" href="nimbus://shared/tokens.css">
+  <link rel="stylesheet" href="nimbus://common/page.css">
+  <link rel="stylesheet" href="error.css">
+  <script src="nimbus://common/boot.js"></script>
+</head>
+<body class="error-page">
+  <main class="err-column">
+    <div class="err-plate" aria-hidden="true"><span class="icon" id="err-icon" data-icon="alert" data-icon-size="40"></span></div>
+    <h1 id="err-title">This page can't be opened</h1>
+    <p class="err-message" id="err-message">Something went wrong while loading it.</p>
+    <p class="err-host mono" id="err-host" hidden></p>
+    <button class="btn btn-primary" id="err-retry" type="button" hidden><span class="icon" data-icon="reload"></span><span id="err-retry-label">Try again</span></button>
+    <details class="err-details" id="err-details">
+      <summary>Details</summary>
+      <p class="err-detail mono" id="err-detail"></p>
+    </details>
+  </main>
+
+  <script src="nimbus://shared/icons.js"></script>
+  <script src="nimbus://common/mock.js"></script>
+  <script src="nimbus://common/page.js"></script>
+  <script src="error.js"></script>
+</body>
+</html>

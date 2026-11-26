@@ -1,0 +1,126 @@
+/* Nimbus history page (nimbus://history/) */
+
+.banner {
+  margin-bottom: var(--space-2);
+}
+
+.result-line {
+  padding-top: var(--space-2);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.selection-bar {
+  align-items: center;
+}
+
+.selection-count {
+  margin-right: var(--space-2);
+  color: var(--text-secondary);
+}
+
+.day-heading {
+  position: sticky;
+  top: calc(var(--shell-top) + var(--page-header-h));
+  z-index: calc(var(--z-status) - 1);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: calc(var(--input-h) + var(--space-6));
+  padding: var(--space-4) 0 var(--space-2);
+  background-color: var(--surface-page);
+}
+
+.day-heading h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.history-row {
+  padding-left: var(--space-3);
+}
+
+.history-row .checkbox {
+  margin: 0;
+}
+
+/* 24 px pointer target around the 16 px box */
+.history-check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+}
+
+.history-time {
+  flex: none;
+  width: 56px;
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.history-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  color: var(--text-primary);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-title:hover {
+  text-decoration: underline;
+}
+
+.history-host {
+  flex: 0 1 auto;
+  max-width: 30%;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-row[data-selected="true"] {
+  background-color: var(--accent-soft);
+}
+
+.history-row[data-selected="true"]:hover {
+  background-color: var(--accent-soft-hover);
+}
+
+.history-row[data-selected="true"] .history-time,
+.history-row[data-selected="true"] .history-host,
+.history-row[data-selected="true"] .favicon {
+  color: var(--text-secondary);
+}
+
+#sentinel {
+  height: 1px;
+}
+
+@media (max-width: 519.98px) {
+  .history-host {
+    display: none;
+  }
+
+  .history-time {
+    width: auto;
+  }
+}
+
+@media (max-height: 479.98px) {
+  .day-heading {
+    position: static;
+  }
+}

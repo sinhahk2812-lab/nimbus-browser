@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src nimbus:; style-src nimbus: 'unsafe-inline'; img-src nimbus: data: blob: https: http:; font-src nimbus:; connect-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings</title>
+  <link rel="stylesheet" href="nimbus://shared/tokens.css">
+  <link rel="stylesheet" href="nimbus://common/page.css">
+  <link rel="stylesheet" href="settings.css">
+  <script src="nimbus://common/boot.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="sidebar" aria-label="Nimbus pages">
+      <a class="brand" href="nimbus://newtab/"><span class="icon logo-mark" data-icon="logo" data-icon-size="24"></span><span class="wordmark">Nimbus</span></a>
+      <ul class="nav-list">
+        <li><a class="nav-item" href="nimbus://bookmarks/"><span class="icon" data-icon="bookmark"></span><span>Bookmarks</span></a></li>
+        <li><a class="nav-item" href="nimbus://history/"><span class="icon" data-icon="history"></span><span>History</span></a></li>
+        <li><a class="nav-item" href="nimbus://downloads/"><span class="icon" data-icon="download"></span><span>Downloads</span></a></li>
+        <li><a class="nav-item" href="nimbus://profiles/"><span class="icon" data-icon="profile"></span><span>Profiles</span></a></li>
+        <li>
+          <a class="nav-item" href="nimbus://settings/" aria-current="page"><span class="icon" data-icon="settings"></span><span>Settings</span></a>
+          <ul class="subnav" id="subnav" aria-label="Settings sections">
+            <li><a class="subnav-item" href="#appearance">Appearance</a></li>
+            <li><a class="subnav-item" href="#search">Search</a></li>
+            <li><a class="subnav-item" href="#startup">On startup</a></li>
+            <li><a class="subnav-item" href="#downloads">Downloads</a></li>
+            <li><a class="subnav-item" href="#privacy">Privacy</a></li>
+            <li><a class="subnav-item" href="#about">About</a></li>
+          </ul>
+        </li>
+      </ul>
+    </nav>
+    <main class="main">
+      <header class="page-header">
+        <h1>Settings</h1>
+      </header>
+      <div class="page-body">
+        <div class="page-content">
+          <div class="banner" id="private-banner" hidden><span class="icon" data-icon="info"></span><span>Changes here apply to every window of this profile.</span></div>
+
+          <section class="settings-section" id="appearance" aria-labelledby="appearance-title">
+            <h2 id="appearance-title" tabindex="-1">Appearance</h2>
+            <div class="card">
+              <div class="settings-row">
+                <div class="settings-row-text"><span class="settings-row-label" id="theme-label">Theme</span></div>
+                <div class="settings-row-control">
+                  <div class="segmented" role="radiogroup" aria-labelledby="theme-label">
+                    <label class="segment"><input type="radio" name="theme" value="system"><span class="icon segment-check" data-icon="check" data-icon-size="14"></span><span class="icon" data-icon="window"></span><span>System</span></label>
+                    <label class="segment"><input type="radio" name="theme" value="light"><span class="icon segment-check" data-icon="check" data-icon-size="14"></span><span class="icon" data-icon="sun"></span><span>Light</span></label>
+                    <label class="segment"><input type="radio" name="theme" value="dark"><span class="icon segment-check" data-icon="check" data-icon-size="14"></span><span class="icon" data-icon="moon"></span><span>Dark</span></label>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="accent-label">Accent colour</span>
+                  <span class="settings-row-desc">Used for buttons, links and highlights.</span>
+                </div>
+                <div class="settings-row-control">
+                  <div class="swatches" role="radiogroup" aria-label="Accent colour">
+                    <label class="swatch" data-accent="rain"><input type="radio" name="accent" value="rain"><span class="swatch-chip"><span class="icon" data-icon="check"></span></span><span class="swatch-name">Rain</span></label>
+                    <label class="swatch" data-accent="sky"><input type="radio" name="accent" value="sky"><span class="swatch-chip"><span class="icon" data-icon="check"></span></span><span class="swatch-name">Sky</span></label>
+                    <label class="swatch" data-accent="storm"><input type="radio" name="accent" value="storm"><span class="swatch-chip"><span class="icon" data-icon="check"></span></span><span class="swatch-name">Storm</span></label>
+                    <label class="swatch" data-accent="dawn"><input type="radio" name="accent" value="dawn"><span class="swatch-chip"><span class="icon" data-icon="check"></span></span><span class="swatch-name">Dawn</span></label>
+                    <label class="swatch" data-accent="ember"><input type="radio" name="accent" value="ember"><span class="swatch-chip"><span class="icon" data-icon="check"></span></span><span class="swatch-name">Ember</span></label>
+                    <label class="swatch" data-accent="moss"><input type="radio" name="accent" value="moss"><span class="swatch-chip"><span class="icon" data-icon="check"></span></span><span class="swatch-name">Moss</span></label>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="density-label">Density</span>
+                  <span class="settings-row-desc">Compact fits more on screen.</span>
+                </div>
+                <div class="settings-row-control">
+                  <div class="segmented" role="radiogroup" aria-labelledby="density-label">
+                    <label class="segment"><input type="radio" name="density" value="comfortable"><span class="icon segment-check" data-icon="check" data-icon-size="14"></span><span>Comfortable</span></label>
+                    <label class="segment"><input type="radio" name="density" value="compact"><span class="icon segment-check" data-icon="check" data-icon-size="14"></span><span>Compact</span></label>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text"><span class="settings-row-label" id="bookmarks-bar-label">Show bookmarks bar</span></div>
+                <div class="settings-row-control"><button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="bookmarks-bar-label" data-setting="showBookmarksBar"></button></div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text"><span class="settings-row-label" id="home-button-label">Show home button</span></div>
+                <div class="settings-row-control"><button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="home-button-label" data-setting="showHomeButton"></button></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-section" id="search" aria-labelledby="search-title">
+            <h2 id="search-title" tabindex="-1">Search</h2>
+            <div class="card">
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <label class="settings-row-label" for="search-engine">Search engine</label>
+                  <span class="settings-row-desc" id="search-engine-desc">Used in the address bar and on the new tab page.</span>
+                </div>
+                <div class="settings-row-control">
+                  <span class="select"><select class="input" id="search-engine" aria-describedby="search-engine-desc"></select><span class="icon select-icon" data-icon="chevron-down"></span></span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-section" id="startup" aria-labelledby="startup-title">
+            <h2 id="startup-title" tabindex="-1">On startup</h2>
+            <div class="card">
+              <div class="settings-row settings-row-stack">
+                <span class="settings-row-label" id="startup-label">When Nimbus starts</span>
+                <div class="radio-list" role="radiogroup" aria-labelledby="startup-label">
+                  <label class="check"><input type="radio" name="startup" value="newtab"><span class="check-text">Open the new tab page</span></label>
+                  <label class="check"><input type="radio" name="startup" value="restore"><span class="check-text">Continue where you left off</span></label>
+                  <label class="check"><input type="radio" name="startup" value="page"><span class="check-text">Open a specific page</span></label>
+                  <div class="field radio-list-field" id="startup-url-field" hidden>
+                    <input class="input" id="startup-url" type="text" placeholder="https://example.com" aria-label="Startup page address" autocomplete="off" spellcheck="false" autocapitalize="off">
+                    <p class="field-error" id="startup-url-error" hidden><span class="icon" data-icon="alert" data-icon-size="14"></span><span>Enter a full address, like https://example.com.</span></p>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <label class="settings-row-label" for="home-url">Home page</label>
+                  <span class="settings-row-desc" id="home-url-desc">Where the home button takes you. Leave empty to use the new tab page.</span>
+                </div>
+                <div class="settings-row-control">
+                  <div class="field url-field">
+                    <input class="input" id="home-url" type="text" placeholder="https://example.com" aria-describedby="home-url-desc" autocomplete="off" spellcheck="false" autocapitalize="off">
+                    <p class="field-error" id="home-url-error" hidden><span class="icon" data-icon="alert" data-icon-size="14"></span><span>Enter a full address, like https://example.com.</span></p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-section" id="downloads" aria-labelledby="downloads-title">
+            <h2 id="downloads-title" tabindex="-1">Downloads</h2>
+            <div class="card">
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="download-path-label">Save files to</span>
+                  <span class="settings-row-desc mono download-path" id="download-path"></span>
+                </div>
+                <div class="settings-row-control"><button class="btn btn-secondary" id="change-download-path" type="button" aria-describedby="download-path-label download-path">Change…</button></div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text"><span class="settings-row-label" id="ask-save-label">Ask where to save each file</span></div>
+                <div class="settings-row-control"><button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="ask-save-label" data-setting="askWhereToSave"></button></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-section" id="privacy" aria-labelledby="privacy-title">
+            <h2 id="privacy-title" tabindex="-1">Privacy</h2>
+            <div class="card">
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="clear-data-label">Clear browsing data</span>
+                  <span class="settings-row-desc" id="clear-data-desc">Remove history, cookies, cached files and more.</span>
+                </div>
+                <div class="settings-row-control"><button class="btn btn-secondary" id="clear-data" type="button" aria-describedby="clear-data-desc">Clear data…</button></div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="dnt-label">Send a “Do Not Track” request</span>
+                  <span class="settings-row-desc" id="dnt-desc">Sites can choose to ignore it.</span>
+                </div>
+                <div class="settings-row-control"><button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="dnt-label" aria-describedby="dnt-desc" data-setting="doNotTrack"></button></div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="cookies-label">Block third-party cookies</span>
+                  <span class="settings-row-desc" id="cookies-desc">Stops other sites from tracking you across pages. Some sites may not work properly.</span>
+                </div>
+                <div class="settings-row-control"><button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="cookies-label" aria-describedby="cookies-desc" data-setting="blockThirdPartyCookies"></button></div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="suggestions-label">Show search suggestions</span>
+                  <span class="settings-row-desc" id="suggestions-desc">What you type in the address bar is sent to your search engine. Never used in private windows.</span>
+                </div>
+                <div class="settings-row-control"><button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="suggestions-label" aria-describedby="suggestions-desc" data-setting="searchSuggestions"></button></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-section" id="about" aria-labelledby="about-title">
+            <h2 id="about-title" tabindex="-1">About</h2>
+            <div class="card about-card">
+              <span class="icon logo-mark" data-icon="logo" data-icon-size="48"></span>
+              <div class="about-text">
+                <p class="about-name">Nimbus</p>
+                <p class="about-version tabular" id="about-version">Version</p>
+                <p class="about-engine tabular" id="about-engine">&nbsp;</p>
+                <p class="about-tagline">A calm, personal web browser.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="nimbus://shared/icons.js"></script>
+  <script src="nimbus://common/mock.js"></script>
+  <script src="nimbus://common/page.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

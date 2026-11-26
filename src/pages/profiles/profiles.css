@@ -1,0 +1,381 @@
+/* Nimbus profiles page (nimbus://profiles/) — FEATURES_SPEC F1.6, F1.7, F2.3 */
+
+/* ---------- grid of profile cards ---------- */
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.profile-card-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.profile-name {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-badge {
+  display: inline-flex;
+  align-items: center;
+  height: var(--space-5);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.profile-status {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-card-footer {
+  display: flex;
+  grid-column: 1 / -1;
+  margin-top: var(--space-1);
+}
+
+/* ---------- start-up card ---------- */
+.startup-card {
+  margin-top: var(--space-6);
+}
+
+/* ---------- clone job card and failure banner (F2.3) ---------- */
+#job:empty {
+  display: none;
+}
+
+#job {
+  margin-bottom: var(--space-4);
+}
+
+.job-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding: var(--space-4);
+}
+
+.job-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+}
+
+.job-title .icon {
+  flex: none;
+  color: var(--accent-text);
+}
+
+.job-title-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.job-card .progress {
+  grid-column: 1;
+}
+
+.job-detail {
+  grid-column: 1;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.job-cancel {
+  grid-row: 1 / span 3;
+  grid-column: 2;
+}
+
+.job-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--danger-soft);
+  color: var(--text-primary);
+}
+
+.job-error > .icon {
+  flex: none;
+  color: var(--danger);
+}
+
+.job-error-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- dialogs: preview, colour, icon, options ---------- */
+.profile-preview {
+  display: flex;
+  justify-content: center;
+}
+
+.choice-label {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.choice-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* accent swatches: the same radio group as Settings → Accent colour (DS 9.7) */
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.swatch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 40px;
+  cursor: pointer;
+}
+
+.swatch input,
+.glyph-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.swatch-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: var(--space-1);
+  border-radius: var(--radius-md);
+  color: var(--text-on-accent);
+}
+
+.swatch[data-accent="rain"] .swatch-chip {
+  background-color: var(--swatch-rain);
+}
+
+.swatch[data-accent="sky"] .swatch-chip {
+  background-color: var(--swatch-sky);
+}
+
+.swatch[data-accent="storm"] .swatch-chip {
+  background-color: var(--swatch-storm);
+}
+
+.swatch[data-accent="dawn"] .swatch-chip {
+  background-color: var(--swatch-dawn);
+}
+
+.swatch[data-accent="ember"] .swatch-chip {
+  background-color: var(--swatch-ember);
+}
+
+.swatch[data-accent="moss"] .swatch-chip {
+  background-color: var(--swatch-moss);
+}
+
+.swatch-chip .icon {
+  display: none;
+}
+
+.swatch input:checked + .swatch-chip {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.swatch input:checked + .swatch-chip .icon {
+  display: inline-flex;
+}
+
+.swatch input:focus-visible + .swatch-chip {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.swatch-name {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.swatch input:checked ~ .swatch-name {
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+}
+
+/* icon picker: 12 options, 6 x 2 */
+.glyphs {
+  display: grid;
+  grid-template-columns: repeat(6, 36px);
+  gap: var(--space-2);
+  /* room for the selection outline of the outer options */
+  padding: var(--space-1);
+}
+
+.glyph-option {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.glyph-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+}
+
+.glyph-option:hover .glyph-chip {
+  background-color: var(--state-hover);
+}
+
+.glyph-option input:checked + .glyph-chip {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.glyph-option input:focus-visible + .glyph-chip {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.dialog-paragraphs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* ---------- the stand-alone Profiles window (F1.7) ---------- */
+.picker-header,
+.picker-add {
+  display: none;
+}
+
+html[data-mode="picker"] .sidebar,
+html[data-mode="picker"] .page-header {
+  display: none;
+}
+
+html[data-mode="picker"] .shell {
+  display: block;
+}
+
+html[data-mode="picker"] .picker-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4) var(--space-6);
+  text-align: center;
+}
+
+.picker-logo {
+  color: var(--text-primary);
+}
+
+.picker-header h1 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.picker-lead {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-md);
+}
+
+html[data-mode="picker"] .page-content {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+html[data-mode="picker"] .profile-grid {
+  justify-content: center;
+}
+
+html[data-mode="picker"] .picker-add {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 479.98px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .glyphs {
+    grid-template-columns: repeat(6, minmax(0, 36px));
+  }
+}
+
+@media (forced-colors: active) {
+  .swatch-chip {
+    border: 1px solid CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .profile-badge,
+  .job-error {
+    border: 1px solid CanvasText;
+  }
+}

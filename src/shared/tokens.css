@@ -1,0 +1,553 @@
+/* ==========================================================================
+ * Nimbus design tokens  (src/shared/tokens.css)
+ *
+ * READ-ONLY for builders. Loaded by the chrome UI (../shared/tokens.css) and by
+ * every internal page (nimbus://shared/tokens.css).
+ *
+ * Switches, all set as attributes on <html>:
+ *   data-theme="system|light|dark"       settings.theme
+ *   data-accent="rain|sky|storm|dawn|ember|moss"   settings.accent
+ *   data-density="comfortable|compact"   settings.density
+ *   data-private="true"                  private windows only (forces the dusk theme)
+ *
+ * Rules for builders
+ *   - Use only the tokens documented in DESIGN_SPEC.md. Never hard-code a colour.
+ *   - Tokens starting with --_ are internal plumbing. Do not reference them.
+ *   - Hover / pressed states are the translucent --state-hover / --state-press
+ *     overlays painted over the resting surface, never a new solid colour.
+ *
+ * Contrast (WCAG 2.1, computed with the relative-luminance formula; 582 pairs
+ * checked, all pass). Minimum ratio found for each token across every surface it
+ * may sit on (chrome, page, card, raised, sunken, field, active tab, the hover
+ * overlay on each, and the accent-soft fills), worst accent included:
+ *
+ *   light
+ *     text-primary               min 11.48 (chrome+press)
+ *     text-secondary             min 6.47 (chrome+press)
+ *     text-tertiary              min 4.80 (chrome+hover)
+ *     accent-text                min 4.74 (chrome+hover)
+ *     text-on-accent             min 5.76 (accent-solid)
+ *     success                    min 4.86 (chrome+hover)
+ *     warning                    min 5.26 (chrome+hover)
+ *     danger                     min 4.78 (chrome+hover)
+ *     text-on-danger             min 6.54 (danger-solid)
+ *     border-strong(non-text)    min 3.45 (chrome)
+ *     accent(non-text)           min 4.72 (chrome)
+ *   dark
+ *     text-primary               min 8.06 (accent-soft-hover)
+ *     text-secondary             min 5.21 (accent-soft-hover)
+ *     text-tertiary              min 4.85 (tabActive+hover)
+ *     accent-text                min 4.51 (accent-soft-hover)
+ *     text-on-accent             min 8.06 (accent-solid)
+ *     success                    min 5.79 (its soft)
+ *     warning                    min 5.90 (its soft)
+ *     danger                     min 4.87 (raised+hover)
+ *     text-on-danger             min 7.76 (danger-solid)
+ *     border-strong(non-text)    min 3.92 (raised)
+ *     accent(non-text)           min 6.23 (tabActive)
+ *   private
+ *     text-primary               min 8.03 (raised+press)
+ *     text-secondary             min 5.30 (raised+press)
+ *     text-tertiary              min 5.16 (raised+hover)
+ *     accent-text                min 4.74 (accent-soft-hover)
+ *     text-on-accent             min 8.60 (accent-solid)
+ *     success                    min 5.74 (raised+hover)
+ *     warning                    min 5.92 (raised+hover)
+ *     danger                     min 4.61 (raised+hover)
+ *     text-on-danger             min 7.67 (danger-solid)
+ *     border-strong(non-text)    min 4.09 (raised)
+ *     accent(non-text)           min 6.63 (raised)
+ *
+ * Text needs 4.5:1, non-text UI (borders of controls, focus ring, accent fills)
+ * needs 3:1. --text-disabled is used only on disabled controls (exempt).
+ * Two pairings are NOT allowed because they were not required to pass:
+ *   --text-tertiary on --accent-soft / --accent-soft-hover  (use --text-secondary there)
+ *   --success / --warning / --danger on --accent-soft       (use them on surfaces or their own -soft)
+ * ========================================================================== */
+
+/* ---------- 1. Scale tokens (theme independent) + light theme ---------- */
+:root {
+  /* type */
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;   /* base UI size */
+  --text-lg: 15px;
+  --text-xl: 18px;
+  --text-2xl: 24px;
+  --text-3xl: 32px;
+  --text-display: 64px;   /* new tab clock */
+  --leading-tight: 1.2;
+  --leading-normal: 1.45;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* spacing (4px base) */
+  --space-half: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* radii: soft-square. Nothing in Nimbus is a full pill except toggles and badges. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
+
+  /* layout: comfortable density */
+  --tabstrip-h: 40px;
+  --tab-h: 30px;
+  --tab-min-w: 76px;
+  --tab-max-w: 224px;
+  --tab-pinned-w: 40px;
+  --tab-gap: 2px;
+  --toolbar-h: 44px;
+  --control-h: 32px;        /* toolbar icon buttons (square) */
+  --omnibox-h: 32px;
+  --bookmarks-bar-h: 32px;
+  --bookmark-chip-h: 24px;
+  --findbar-h: 40px;
+  --menu-row-h: 32px;
+  --suggest-row-h: 38px;
+  --list-row-h: 44px;       /* rows on internal pages */
+  --input-h: 34px;          /* buttons, inputs, selects on internal pages and in bubbles */
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+  --menu-w: 288px;
+  --popover-w: 344px;
+  --page-sidebar-w: 232px;
+  --page-content-max: 840px;
+  --window-controls-fallback-w: 138px;  /* used only if env(titlebar-area-*) is unavailable */
+  --traffic-lights-w: 78px;
+
+  /* motion */
+  --dur-instant: 60ms;
+  --dur-fast: 110ms;
+  --dur-base: 170ms;
+  --dur-slow: 260ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* stacking (chrome UI). The <webview> stack is z-index 0. */
+  --z-content: 0;
+  --z-status: 5;
+  --z-chrome: 10;
+  --z-findbar: 20;
+  --z-popover: 30;
+  --z-menu: 40;
+  --z-toast: 50;
+  --z-drag: 60;
+
+  /* default accent = rain. Overridden by the [data-accent] blocks in section 2. */
+  --_al-accent: #0B6B7A; --_al-accent-hover: #095C69; --_al-accent-press: #084F5A; --_al-accent-text: #0A6170; --_al-accent-soft: #E2EDEF; --_al-accent-soft-hover: #D1E3E6; --_al-text-on-accent: #FFFFFF;
+  --_ad-accent: #5CCFD6; --_ad-accent-hover: #73D6DC; --_ad-accent-press: #8ADCE1; --_ad-accent-text: #5CCFD6; --_ad-accent-soft: #314140; --_ad-accent-soft-hover: #344949; --_ad-text-on-accent: #1A1816;
+
+  /* ----- light theme colours ----- */
+  color-scheme: light;
+  /* surfaces */
+  --chrome-bg: #ECE8E2; /* tab strip, toolbar, bookmarks bar */
+  --surface-page: #F6F3EE; /* internal page background */
+  --surface-card: #FFFFFF; /* cards and list containers on pages */
+  --surface-raised: #FFFFFF; /* popovers, menus, bubbles, dialogs, toasts */
+  --surface-sunken: #EFEBE5; /* wells, code blocks, progress tracks on cards */
+  --field-bg: #F8F6F2; /* omnibox and text fields at rest */
+  --field-bg-focus: #FFFFFF; /* omnibox and text fields when focused */
+  --tab-active-bg: #FBFAF7; /* active tab */
+  /* state overlays: paint as a background-image/-color layer on top of the surface */
+  --state-hover: rgba(40, 30, 15, 0.06);
+  --state-press: rgba(40, 30, 15, 0.11);
+  /* text */
+  --text-primary: #1E1A15;
+  --text-secondary: #4A4339;
+  --text-tertiary: #655C50;
+  --text-disabled: #9A9186; /* disabled controls only; exempt from contrast minimums */
+  --text-on-danger: #FFFFFF;
+  /* lines */
+  --border-subtle: #D9D2C7; /* decorative separators */
+  --border-strong: #857A6B; /* control boundaries; >= 3:1 on every surface */
+  --divider: #D9D2C7;
+  /* status */
+  --success: #186A3A;
+  --success-soft: #E3EDE7;
+  --warning: #7E4C00;
+  --warning-soft: #F0EAE0;
+  --danger: #B3261E;
+  --danger-soft: #F6E5E4;
+  --danger-solid: #B3261E;
+  --danger-solid-hover: #9A211A;
+  /* misc */
+  --scrollbar-thumb: #857A6B;
+  --scrollbar-thumb-hover: #655C50;
+  --scrim: rgba(30, 26, 21, 0.32);
+  --shadow-1: 0 1px 2px rgba(40, 30, 15, 0.10);
+  --shadow-2: 0 2px 6px rgba(40, 30, 15, 0.10), 0 8px 20px rgba(40, 30, 15, 0.10);
+  --shadow-3: 0 4px 10px rgba(40, 30, 15, 0.10), 0 16px 40px rgba(40, 30, 15, 0.18);
+  --titlebar-color: #ECE8E2; /* pass to nimbus.win.setTitleBarTheme */
+  --titlebar-symbol: #1E1A15;
+  /* accent swatches for the settings colour picker (the accent fill of each palette in this theme) */
+  --swatch-rain: #0B6B7A;
+  --swatch-sky: #2457C5;
+  --swatch-storm: #6A42C8;
+  --swatch-dawn: #B4266B;
+  --swatch-ember: #A84A0A;
+  --swatch-moss: #2A7340;
+  /* accent (resolved from the data-accent block) */
+  --accent: var(--_al-accent); /* fills: primary buttons, active-tab keel, toggles, progress */
+  --accent-hover: var(--_al-accent-hover);
+  --accent-press: var(--_al-accent-press);
+  --accent-text: var(--_al-accent-text); /* accent-coloured text, links, icons; >= 4.5:1 on every surface */
+  --accent-soft: var(--_al-accent-soft); /* selected rows, tinted chips */
+  --accent-soft-hover: var(--_al-accent-soft-hover);
+  --text-on-accent: var(--_al-text-on-accent);
+  --focus-ring: var(--_al-accent-text);
+  --selection-bg: var(--_al-accent);
+  --selection-text: var(--_al-text-on-accent);
+}
+
+/* ---------- 2. Accent palettes (light values --_al-*, dark values --_ad-*) ---------- */
+:root[data-accent="rain"] { /* Rain */
+  --_al-accent: #0B6B7A; --_al-accent-hover: #095C69; --_al-accent-press: #084F5A; --_al-accent-text: #0A6170; --_al-accent-soft: #E2EDEF; --_al-accent-soft-hover: #D1E3E6; --_al-text-on-accent: #FFFFFF;
+  --_ad-accent: #5CCFD6; --_ad-accent-hover: #73D6DC; --_ad-accent-press: #8ADCE1; --_ad-accent-text: #5CCFD6; --_ad-accent-soft: #314140; --_ad-accent-soft-hover: #344949; --_ad-text-on-accent: #1A1816;
+}
+:root[data-accent="sky"] { /* Sky */
+  --_al-accent: #2457C5; --_al-accent-hover: #1F4BA9; --_al-accent-press: #1B4092; --_al-accent-text: #2457C5; --_al-accent-soft: #E5EBF8; --_al-accent-soft-hover: #D5DFF4; --_al-text-on-accent: #FFFFFF;
+  --_ad-accent: #8AB4FF; --_ad-accent-hover: #9ABFFF; --_ad-accent-press: #ABC9FF; --_ad-accent-text: #8AB4FF; --_ad-accent-soft: #393D46; --_ad-accent-soft-hover: #3D4451; --_ad-text-on-accent: #1A1816;
+}
+:root[data-accent="storm"] { /* Storm */
+  --_al-accent: #6A42C8; --_al-accent-hover: #5B39AC; --_al-accent-press: #4E3194; --_al-accent-text: #6A42C8; --_al-accent-soft: #EDE8F8; --_al-accent-soft-hover: #E3DBF5; --_al-text-on-accent: #FFFFFF;
+  --_ad-accent: #B7A1FF; --_ad-accent-hover: #C1AEFF; --_ad-accent-press: #CBBBFF; --_ad-accent-text: #B7A1FF; --_ad-accent-soft: #403A46; --_ad-accent-soft-hover: #474051; --_ad-text-on-accent: #1A1816;
+}
+:root[data-accent="dawn"] { /* Dawn */
+  --_al-accent: #B4266B; --_al-accent-hover: #9B215C; --_al-accent-press: #851C4F; --_al-accent-text: #A32060; --_al-accent-soft: #F6E5ED; --_al-accent-soft-hover: #F1D6E3; --_al-text-on-accent: #FFFFFF;
+  --_ad-accent: #FF8FBC; --_ad-accent-hover: #FF9FC5; --_ad-accent-press: #FFAECF; --_ad-accent-text: #FF8FBC; --_ad-accent-soft: #4B373B; --_ad-accent-soft-hover: #563C43; --_ad-text-on-accent: #1A1816;
+}
+:root[data-accent="ember"] { /* Ember */
+  --_al-accent: #A84A0A; --_al-accent-hover: #904009; --_al-accent-press: #7C3707; --_al-accent-text: #964006; --_al-accent-soft: #F5E9E2; --_al-accent-soft-hover: #EEDDD0; --_al-text-on-accent: #FFFFFF;
+  --_ad-accent: #FFB074; --_ad-accent-hover: #FFBB87; --_ad-accent-press: #FFC69B; --_ad-accent-text: #FFB074; --_ad-accent-soft: #4B3C30; --_ad-accent-soft-hover: #564334; --_ad-text-on-accent: #1A1816;
+}
+:root[data-accent="moss"] { /* Moss */
+  --_al-accent: #2A7340; --_al-accent-hover: #246337; --_al-accent-press: #1F552F; --_al-accent-text: #236638; --_al-accent-soft: #E5EEE8; --_al-accent-soft-hover: #D7E4DB; --_al-text-on-accent: #FFFFFF;
+  --_ad-accent: #7FD694; --_ad-accent-hover: #91DCA3; --_ad-accent-press: #A3E1B2; --_ad-accent-text: #7FD694; --_ad-accent-soft: #374235; --_ad-accent-soft-hover: #3B4B3B; --_ad-text-on-accent: #1A1816;
+}
+
+/* ---------- 3. Dark theme (explicit) ---------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  /* surfaces */
+  --chrome-bg: #1A1816; /* tab strip, toolbar, bookmarks bar */
+  --surface-page: #201E1B; /* internal page background */
+  --surface-card: #292623; /* cards and list containers on pages */
+  --surface-raised: #2E2B27; /* popovers, menus, bubbles, dialogs, toasts */
+  --surface-sunken: #141210; /* wells, code blocks, progress tracks on cards */
+  --field-bg: #262320; /* omnibox and text fields at rest */
+  --field-bg-focus: #2E2B27; /* omnibox and text fields when focused */
+  --tab-active-bg: #302D29; /* active tab */
+  /* state overlays: paint as a background-image/-color layer on top of the surface */
+  --state-hover: rgba(255, 245, 230, 0.08);
+  --state-press: rgba(255, 245, 230, 0.13);
+  /* text */
+  --text-primary: #F2EEE8;
+  --text-secondary: #C8C1B6;
+  --text-tertiary: #B5ADA1;
+  --text-disabled: #6E675E; /* disabled controls only; exempt from contrast minimums */
+  --text-on-danger: #1A1816;
+  /* lines */
+  --border-subtle: #3B3732; /* decorative separators */
+  --border-strong: #8E867A; /* control boundaries; >= 3:1 on every surface */
+  --divider: #3B3732;
+  /* status */
+  --success: #6FD39A;
+  --success-soft: #344236;
+  --warning: #F2B94B;
+  --warning-soft: #493E29;
+  --danger: #FF8A80;
+  --danger-soft: #4B3632;
+  --danger-solid: #FF8A80;
+  --danger-solid-hover: #FF9A92;
+  /* misc */
+  --scrollbar-thumb: #8E867A;
+  --scrollbar-thumb-hover: #B5ADA1;
+  --scrim: rgba(0, 0, 0, 0.5);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.35);
+  --shadow-3: 0 4px 10px rgba(0, 0, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.5);
+  --titlebar-color: #1A1816; /* pass to nimbus.win.setTitleBarTheme */
+  --titlebar-symbol: #F2EEE8;
+  /* accent swatches for the settings colour picker (the accent fill of each palette in this theme) */
+  --swatch-rain: #5CCFD6;
+  --swatch-sky: #8AB4FF;
+  --swatch-storm: #B7A1FF;
+  --swatch-dawn: #FF8FBC;
+  --swatch-ember: #FFB074;
+  --swatch-moss: #7FD694;
+  /* accent (resolved from the data-accent block) */
+  --accent: var(--_ad-accent); /* fills: primary buttons, active-tab keel, toggles, progress */
+  --accent-hover: var(--_ad-accent-hover);
+  --accent-press: var(--_ad-accent-press);
+  --accent-text: var(--_ad-accent-text); /* accent-coloured text, links, icons; >= 4.5:1 on every surface */
+  --accent-soft: var(--_ad-accent-soft); /* selected rows, tinted chips */
+  --accent-soft-hover: var(--_ad-accent-soft-hover);
+  --text-on-accent: var(--_ad-text-on-accent);
+  --focus-ring: var(--_ad-accent-text);
+  --selection-bg: var(--_ad-accent);
+  --selection-text: var(--_ad-text-on-accent);
+}
+
+/* ---------- 4. Dark theme (follows the OS when data-theme="system" or unset) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"],
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    /* surfaces */
+    --chrome-bg: #1A1816; /* tab strip, toolbar, bookmarks bar */
+    --surface-page: #201E1B; /* internal page background */
+    --surface-card: #292623; /* cards and list containers on pages */
+    --surface-raised: #2E2B27; /* popovers, menus, bubbles, dialogs, toasts */
+    --surface-sunken: #141210; /* wells, code blocks, progress tracks on cards */
+    --field-bg: #262320; /* omnibox and text fields at rest */
+    --field-bg-focus: #2E2B27; /* omnibox and text fields when focused */
+    --tab-active-bg: #302D29; /* active tab */
+    /* state overlays: paint as a background-image/-color layer on top of the surface */
+    --state-hover: rgba(255, 245, 230, 0.08);
+    --state-press: rgba(255, 245, 230, 0.13);
+    /* text */
+    --text-primary: #F2EEE8;
+    --text-secondary: #C8C1B6;
+    --text-tertiary: #B5ADA1;
+    --text-disabled: #6E675E; /* disabled controls only; exempt from contrast minimums */
+    --text-on-danger: #1A1816;
+    /* lines */
+    --border-subtle: #3B3732; /* decorative separators */
+    --border-strong: #8E867A; /* control boundaries; >= 3:1 on every surface */
+    --divider: #3B3732;
+    /* status */
+    --success: #6FD39A;
+    --success-soft: #344236;
+    --warning: #F2B94B;
+    --warning-soft: #493E29;
+    --danger: #FF8A80;
+    --danger-soft: #4B3632;
+    --danger-solid: #FF8A80;
+    --danger-solid-hover: #FF9A92;
+    /* misc */
+    --scrollbar-thumb: #8E867A;
+    --scrollbar-thumb-hover: #B5ADA1;
+    --scrim: rgba(0, 0, 0, 0.5);
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.35);
+    --shadow-3: 0 4px 10px rgba(0, 0, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.5);
+    --titlebar-color: #1A1816; /* pass to nimbus.win.setTitleBarTheme */
+    --titlebar-symbol: #F2EEE8;
+    /* accent swatches for the settings colour picker (the accent fill of each palette in this theme) */
+    --swatch-rain: #5CCFD6;
+    --swatch-sky: #8AB4FF;
+    --swatch-storm: #B7A1FF;
+    --swatch-dawn: #FF8FBC;
+    --swatch-ember: #FFB074;
+    --swatch-moss: #7FD694;
+    /* accent (resolved from the data-accent block) */
+    --accent: var(--_ad-accent); /* fills: primary buttons, active-tab keel, toggles, progress */
+    --accent-hover: var(--_ad-accent-hover);
+    --accent-press: var(--_ad-accent-press);
+    --accent-text: var(--_ad-accent-text); /* accent-coloured text, links, icons; >= 4.5:1 on every surface */
+    --accent-soft: var(--_ad-accent-soft); /* selected rows, tinted chips */
+    --accent-soft-hover: var(--_ad-accent-soft-hover);
+    --text-on-accent: var(--_ad-text-on-accent);
+    --focus-ring: var(--_ad-accent-text);
+    --selection-bg: var(--_ad-accent);
+    --selection-text: var(--_ad-text-on-accent);
+  }
+}
+
+/* ---------- 5. Private window ("dusk"): always dark plum, fixed accent.
+   Must stay AFTER sections 1-4 so it wins at equal specificity. ---------- */
+:root[data-private="true"] {
+  color-scheme: dark;
+  /* surfaces */
+  --chrome-bg: #1C1530; /* tab strip, toolbar, bookmarks bar */
+  --surface-page: #221A38; /* internal page background */
+  --surface-card: #2A2145; /* cards and list containers on pages */
+  --surface-raised: #33284F; /* popovers, menus, bubbles, dialogs, toasts */
+  --surface-sunken: #150F25; /* wells, code blocks, progress tracks on cards */
+  --field-bg: #281F40; /* omnibox and text fields at rest */
+  --field-bg-focus: #33284F; /* omnibox and text fields when focused */
+  --tab-active-bg: #33284F; /* active tab */
+  /* state overlays: paint as a background-image/-color layer on top of the surface */
+  --state-hover: rgba(235, 225, 255, 0.09);
+  --state-press: rgba(235, 225, 255, 0.14);
+  /* text */
+  --text-primary: #F3EEFB;
+  --text-secondary: #CBC0E0;
+  --text-tertiary: #BBB0D6;
+  --text-disabled: #73688F; /* disabled controls only; exempt from contrast minimums */
+  --text-on-danger: #1C1530;
+  /* lines */
+  --border-subtle: #42356A; /* decorative separators */
+  --border-strong: #9486B8; /* control boundaries; >= 3:1 on every surface */
+  --divider: #42356A;
+  /* status */
+  --success: #6FD39A;
+  --success-soft: #353D53;
+  --warning: #F2B94B;
+  --warning-soft: #4A3946;
+  --danger: #FF8A80;
+  --danger-soft: #4C324E;
+  --danger-solid: #FF8A80;
+  --danger-solid-hover: #FF9A92;
+  /* misc */
+  --scrollbar-thumb: #9486B8;
+  --scrollbar-thumb-hover: #BBB0D6;
+  --scrim: rgba(8, 4, 20, 0.55);
+  --shadow-1: 0 1px 2px rgba(8, 4, 20, 0.45);
+  --shadow-2: 0 2px 6px rgba(8, 4, 20, 0.4), 0 8px 20px rgba(8, 4, 20, 0.4);
+  --shadow-3: 0 4px 10px rgba(8, 4, 20, 0.45), 0 16px 40px rgba(8, 4, 20, 0.55);
+  --titlebar-color: #1C1530; /* pass to nimbus.win.setTitleBarTheme */
+  --titlebar-symbol: #F3EEFB;
+  /* accent swatches for the settings colour picker (the accent fill of each palette in this theme) */
+  --swatch-rain: #5CCFD6;
+  --swatch-sky: #8AB4FF;
+  --swatch-storm: #B7A1FF;
+  --swatch-dawn: #FF8FBC;
+  --swatch-ember: #FFB074;
+  --swatch-moss: #7FD694;
+  /* accent: fixed "dusk" lavender; data-accent is ignored in private windows */
+  --accent: #C4A7FF;
+  --accent-hover: #CCB3FF;
+  --accent-press: #D5C0FF;
+  --accent-text: #C4A7FF;
+  --accent-soft: #433663;
+  --accent-soft-hover: #4A3D6C;
+  --text-on-accent: #1C1530;
+  --focus-ring: #C4A7FF;
+  --selection-bg: #C4A7FF;
+  --selection-text: #1C1530;
+}
+
+/* ---------- 6. Compact density ---------- */
+:root[data-density="compact"] {
+  --tabstrip-h: 34px;
+  --tab-h: 26px;
+  --tab-pinned-w: 36px;
+  --toolbar-h: 38px;
+  --control-h: 28px;
+  --omnibox-h: 28px;
+  --bookmarks-bar-h: 28px;
+  --bookmark-chip-h: 22px;
+  --findbar-h: 36px;
+  --menu-row-h: 28px;
+  --suggest-row-h: 32px;
+  --list-row-h: 36px;
+  --input-h: 30px;
+}
+
+/* ---------- 7. Reduced motion ----------
+   Durations collapse to ~0 so state changes are instant. Elements whose motion
+   carries meaning (the loading spinner) opt out with data-motion="essential"
+   and must slow down instead (see DESIGN_SPEC "Motion"). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 0.01ms;
+    --dur-fast: 0.01ms;
+    --dur-base: 0.01ms;
+    --dur-slow: 0.01ms;
+  }
+  *:not([data-motion="essential"]),
+  *:not([data-motion="essential"])::before,
+  *:not([data-motion="essential"])::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- 8. Global base rules (deliberately tiny) ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  font-weight: var(--weight-regular);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Focus: one ring everywhere, keyboard only. Never remove it; if a component
+   draws its own focus treatment it must be at least this visible. */
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--selection-bg);
+  color: var(--selection-text);
+}
+
+/* Scrollbars: slim, inset thumb, transparent track */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  background-clip: content-box;
+  border: 3px solid transparent;
+  border-radius: var(--radius-full);
+  min-height: 32px;
+  min-width: 32px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+/* Windows high-contrast / forced colours: let the system palette take over,
+   keep focus visible. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}

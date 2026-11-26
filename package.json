@@ -1,0 +1,59 @@
+{
+  "name": "nimbus-browser",
+  "productName": "Nimbus",
+  "version": "1.0.0",
+  "description": "Nimbus — a calm, private-by-default desktop web browser built on Electron.",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:nosandbox": "electron . --no-sandbox",
+    "test": "xvfb-run -a node test/e2e.js",
+    "screenshots": "xvfb-run -a node test/screenshots.js",
+    "check": "node -e \"const fs=require('fs'),path=require('path'),cp=require('child_process');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):e.name.endsWith('.js')?[path.join(d,e.name)]:[]);for(const f of walk('src').concat(walk('test'))){cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});}console.log('syntax ok')\"",
+    "dist": "electron-builder"
+  },
+  "keywords": [
+    "browser",
+    "electron"
+  ],
+  "author": "Nimbus contributors",
+  "license": "ISC",
+  "private": true,
+  "devDependencies": {
+    "electron": "^45.4.1"
+  },
+  "build": {
+    "appId": "app.nimbus.browser",
+    "productName": "Nimbus",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "category": "Network;WebBrowser",
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    }
+  }
+}

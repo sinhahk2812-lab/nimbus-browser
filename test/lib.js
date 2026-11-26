@@ -1,0 +1,656 @@
+'use strict';
+
+/**
+ * Shared helpers for the end-to-end test (test/e2e.js) and the screenshot
+ * script (test/screenshots.js): a local web server with the pages the tests
+ * browse, an Electron launcher that collects every error the app produces,
+ * and small utilities for driving the browser UI and its <webview> tabs.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const net = require('net');
+const path = require('path');
+const http = require('http');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function requirePlaywright() {
+  try {
+    return require('playwright');
+  } catch (err) {
+    const extra = [process.env.PLAYWRIGHT_MODULE, '/opt/node-tools/node_modules/playwright'].filter(Boolean);
+    for (const candidate of extra) {
+      try {
+        return require(candidate);
+      } catch (inner) {
+        // try the next location
+      }
+    }
+    throw err;
+  }
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Poll `fn` until it returns something truthy; throws with `label` on timeout. */
+async function waitFor(fn, label, options) {
+  const timeout = (options && options.timeout) || 10000;
+  const interval = (options && options.interval) || 80;
+  const started = Date.now();
+  let lastError = null;
+  let last;
+  for (;;) {
+    try {
+      last = await fn();
+      if (last) return last;
+      lastError = null;
+    } catch (err) {
+      lastError = err;
+    }
+    if (Date.now() - started > timeout) {
+      const detail = lastError ? ' (last error: ' + String(lastError.message || lastError).split('\n')[0] + ')' : ' (last value: ' + JSON.stringify(last) + ')';
+      throw new Error('timed out waiting for ' + label + detail);
+    }
+    await sleep(interval);
+  }
+}
+
+function assert(condition, message, detail) {
+  if (condition) return;
+  throw new Error(message + (detail === undefined ? '' : ' — got ' + JSON.stringify(detail)));
+}
+
+function assertEqual(actual, expected, message) {
+  if (actual === expected) return;
+  throw new Error(message + ' — expected ' + JSON.stringify(expected) + ', got ' + JSON.stringify(actual));
+}
+
+function tempDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+/** A TCP port nothing is listening on (connections to it are refused). */
+async function closedPort() {
+  const probe = net.createServer();
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const port = probe.address().port;
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+
+/* ------------------------------------------------------------------ server */
+
+/** A flat-colour 32 x 32 PNG (favicons for the test site). */
+function solidPng(r, g, b) {
+  const zlib = require('zlib');
+  const size = 32;
+  const row = Buffer.alloc(1 + size * 3);
+  for (let x = 0; x < size; x += 1) {
+    row[1 + x * 3] = r;
+    row[2 + x * 3] = g;
+    row[3 + x * 3] = b;
+  }
+  const raw = Buffer.concat(Array.from({ length: size }, () => row));
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const out = Buffer.alloc(8 + data.length + 4);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(zlib.crc32(body) >>> 0, 8 + data.length);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header[8] = 8;   // bit depth
+  header[9] = 2;   // RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', zlib.deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0))
+  ]);
+}
+
+const FAVICON = solidPng(0x0e, 0x7c, 0x86);
+const SITE_COLOURS = [[0x2f, 0x6f, 0xd0], [0xc2, 0x4a, 0x2a], [0x4c, 0x7a, 0x34], [0x7a, 0x4f, 0xc4], [0xb5, 0x7a, 0x12], [0x1f, 0x86, 0x7a], [0xb0, 0x3a, 0x6a]];
+
+function siteColour(name) {
+  let sum = 0;
+  for (let i = 0; i < name.length; i += 1) sum = (sum * 31 + name.charCodeAt(i)) >>> 0;
+  return SITE_COLOURS[sum % SITE_COLOURS.length];
+}
+
+const FIND_WORD = 'zephyrquill';
+const FIND_COUNT = 12;
+
+function htmlPage(title, body, head, icon) {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + title + '</title>' +
+    '<link rel="icon" type="image/png" href="' + (icon || '/favicon.png') + '">' +
+    '<style>body{font:16px/1.5 system-ui,sans-serif;margin:32px;color:#222;background:#fff}a{display:inline-block;margin:0 16px 12px 0}' +
+    'h1{font-size:28px}input,button{font:inherit;padding:6px 10px}</style>' + (head || '') + '</head><body>' + body + '</body></html>';
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+}
+
+/**
+ * Start the local site. Resolves { base, port, requests, close(), releaseSlow() }.
+ * `requests` records every request (path + selected headers).
+ */
+async function startServer(port) {
+  const requests = [];
+  const slowWaiters = [];
+  const sockets = new Set();
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    requests.push({ path: url.pathname, search: url.search, dnt: req.headers.dnt || '', userAgent: req.headers['user-agent'] || '', cookie: req.headers.cookie || '' });
+    const send = (status, type, body, headers) => {
+      res.writeHead(status, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-store' }, headers || {}));
+      res.end(body);
+    };
+    const page = (title, body, head, icon) => send(200, 'text/html; charset=utf-8', htmlPage(title, body, head, icon));
+
+    if (url.pathname === '/favicon.png' || url.pathname === '/favicon.ico') {
+      send(200, 'image/png', FAVICON);
+    } else if (/^\/icon\/[a-z-]+\.png$/.test(url.pathname)) {
+      const colour = siteColour(url.pathname.slice(6, -4));
+      send(200, 'image/png', solidPng(colour[0], colour[1], colour[2]));
+    } else if (url.pathname === '/') {
+      page('Nimbus Test Home',
+        '<h1>Nimbus test home</h1><p>A small local site for the end-to-end test.</p>' +
+        '<p><a id="link-second" href="/second">Second page</a>' +
+        '<a id="link-blank" href="/blank-target" target="_blank">Opens in a new tab</a>' +
+        '<a id="link-long" href="/long">Long read</a>' +
+        '<a id="link-form" href="/form">Form</a>' +
+        '<a id="link-download" href="/download">Download a file</a>' +
+        '<a id="link-slow" href="/slow-download">Download a slow file</a></p>' +
+        '<p>Stratus, cumulus, cirrus and nimbus are four of the cloud genera.</p>');
+    } else if (url.pathname === '/second') {
+      page('Second Page', '<h1>Second page</h1><p><a id="link-home" href="/">Back to the test home</a></p>');
+    } else if (url.pathname === '/blank-target') {
+      page('Opened In New Tab', '<h1>Opened in a new tab</h1>');
+    } else if (url.pathname === '/long') {
+      let body = '<h1>Long read</h1>';
+      for (let i = 1; i <= 60; i += 1) {
+        body += '<p>Paragraph ' + i + '. Clouds drift across the valley while the weather station keeps counting. ' +
+          (i % 5 === 0 ? 'Here is the marker word ' + FIND_WORD + ' for find in page. ' : '') +
+          'Altocumulus sheets thin out towards evening and the ridge clears.</p>';
+      }
+      page('Long Read', body);
+    } else if (url.pathname === '/form') {
+      page('Form Page', '<h1>Form</h1><form id="form" action="/form-result" method="get">' +
+        '<label>Message <input id="message" name="message" type="text"></label> ' +
+        '<button id="submit" type="submit">Send</button></form>');
+    } else if (url.pathname === '/form-result') {
+      page('Form Result', '<h1>Form result</h1><p id="echo">' + escapeHtml(url.searchParams.get('message') || '') + '</p>');
+    } else if (url.pathname === '/permission') {
+      page('Permission Page', '<h1>Permissions</h1><button id="ask" type="button">Ask to send notifications</button><p id="result">idle</p>' +
+        '<script>document.getElementById("ask").addEventListener("click", function () {' +
+        'document.getElementById("result").textContent = "asking";' +
+        'Notification.requestPermission().then(function (value) { document.getElementById("result").textContent = value; },' +
+        'function (error) { document.getElementById("result").textContent = "error: " + error; }); });</script>');
+    } else if (url.pathname === '/search') {
+      const q = url.searchParams.get('q') || '';
+      page('Results: ' + escapeHtml(q), '<h1>Search results</h1><p id="query">' + escapeHtml(q) + '</p>');
+    } else if (url.pathname === '/suggest') {
+      const q = url.searchParams.get('q') || '';
+      send(200, 'application/json', JSON.stringify([q, [q + ' forecast', q + ' radar', q + ' tomorrow']]));
+    } else if (url.pathname === '/download') {
+      send(200, 'application/octet-stream', Buffer.alloc(4096, 'n'), { 'Content-Disposition': 'attachment; filename="nimbus-e2e-report.txt"' });
+    } else if (url.pathname === '/slow-download') {
+      // 64 KB announced; the second half is held back until releaseSlow().
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(65536),
+        'Content-Disposition': 'attachment; filename="nimbus-slow-archive.bin"',
+        'Cache-Control': 'no-store'
+      });
+      res.write(Buffer.alloc(32768, 's'));
+      slowWaiters.push(() => {
+        try {
+          res.end(Buffer.alloc(32768, 's'));
+        } catch (err) {
+          // the download was cancelled
+        }
+      });
+    } else if (url.pathname === '/sign-in') {
+      // "Signs in": a persistent cookie from the server, plus localStorage and
+      // an IndexedDB record written by the page (the profile isolation and
+      // cloning probes).
+      const who = (url.searchParams.get('as') || 'someone').replace(/[^a-z0-9-]/gi, '');
+      send(200, 'text/html; charset=utf-8', htmlPage('Signed In', '<h1>Signed in</h1><p id="who">' + who + '</p>' +
+        '<script>(function () { var who = ' + JSON.stringify(who) + ';' +
+        'localStorage.setItem("nimbus-probe", who);' +
+        'var open = indexedDB.open("nimbus-probe", 1);' +
+        'open.onupgradeneeded = function () { open.result.createObjectStore("kv"); };' +
+        'open.onsuccess = function () { var tx = open.result.transaction("kv", "readwrite"); tx.objectStore("kv").put(who, "who");' +
+        'tx.oncomplete = function () { open.result.close(); document.documentElement.setAttribute("data-ready", "1"); }; };' +
+        'open.onerror = function () { document.documentElement.setAttribute("data-ready", "error"); }; })();</script>'),
+      { 'Set-Cookie': 'nimbus_user=' + who + '; Path=/; Max-Age=604800' });
+    } else if (url.pathname === '/account') {
+      // Reports what this browser profile holds: the cookie as the server
+      // received it, the localStorage value and the IndexedDB record.
+      const match = /(?:^|;\s*)nimbus_user=([^;]*)/.exec(req.headers.cookie || '');
+      page('Account', '<h1>Account</h1><p>Cookie: <span id="cookie">' + escapeHtml(match ? match[1] : 'none') + '</span></p>' +
+        '<p>localStorage: <span id="ls">…</span></p><p>IndexedDB: <span id="idb">…</span></p>' +
+        '<script>(function () { document.getElementById("ls").textContent = localStorage.getItem("nimbus-probe") || "none";' +
+        'var out = document.getElementById("idb"); function done(value) { out.textContent = value; document.documentElement.setAttribute("data-ready", "1"); }' +
+        'var open = indexedDB.open("nimbus-probe", 1); var fresh = false;' +
+        'open.onupgradeneeded = function () { fresh = true; open.result.createObjectStore("kv"); };' +
+        'open.onsuccess = function () { if (fresh) { open.result.close(); done("none"); return; }' +
+        'var request = open.result.transaction("kv", "readonly").objectStore("kv").get("who");' +
+        'request.onsuccess = function () { open.result.close(); done(request.result || "none"); };' +
+        'request.onerror = function () { done("error"); }; };' +
+        'open.onerror = function () { done("error"); }; })();</script>');
+    } else if (/^\/page\/\d+$/.test(url.pathname)) {
+      const n = url.pathname.split('/')[2];
+      page('Page ' + n, '<h1>Page ' + n + '</h1><p>One of many tabs.</p>');
+    } else if (/^\/site\/[a-z-]+$/.test(url.pathname)) {
+      const name = url.pathname.split('/')[2];
+      const label = name.replace(/(^|-)([a-z])/g, (m, dash, ch) => (dash ? ' ' : '') + ch.toUpperCase());
+      page(label, '<h1>' + label + '</h1><p>A page about ' + label.toLowerCase() + '.</p>' +
+        '<p>Stratus, cumulus, cirrus and nimbus are four of the cloud genera. Each one tells you something about the air above.</p>' +
+        '<p><a href="/">Test home</a><a href="/long">Long read</a></p>', '', '/icon/' + name + '.png');
+    } else {
+      send(404, 'text/html; charset=utf-8', htmlPage('Not Found', '<h1>404</h1>'));
+    }
+  });
+  server.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port || 0, '127.0.0.1', resolve);
+  });
+  const actual = server.address().port;
+  return {
+    base: 'http://127.0.0.1:' + actual,
+    port: actual,
+    requests,
+    releaseSlow() {
+      while (slowWaiters.length) slowWaiters.shift()();
+    },
+    close() {
+      while (slowWaiters.length) slowWaiters.shift()();
+      for (const socket of sockets) socket.destroy();
+      return new Promise((resolve) => server.close(() => resolve()));
+    }
+  };
+}
+
+/* ---------------------------------------------------------------- launcher */
+
+// Chromium's own log lines ("[pid:date:LEVEL:file:line] …") and the Node
+// inspector banner Playwright causes are environment noise, not app output.
+function isHostNoise(line) {
+  return /^\[\d+:\d+\/\d+\.\d+:(ERROR|WARNING|INFO|VERBOSE\d*|FATAL):/.test(line) ||
+    /^(Debugger listening on|Debugger attached|Debugger ending on|For help, see: https:\/\/nodejs\.org|Waiting for the debugger to disconnect)/.test(line) ||
+    /^\s*$/.test(line);
+}
+
+/**
+ * Launch Nimbus. `problems` (shared array) receives every console error,
+ * page error and main-process error seen during the run.
+ *
+ * Options: userDataDir, problems, args (e.g. ['--profile=<id>']), env, and
+ * expect: 'picker' when the app is expected to start with the stand-alone
+ * Profiles window instead of a browser window (`ui` is then that window).
+ */
+async function launch(options) {
+  const { _electron } = requirePlaywright();
+  const problems = options.problems;
+  const args = [ROOT, '--no-sandbox', '--user-data-dir=' + options.userDataDir, '--force-device-scale-factor=1'].concat(options.args || []);
+  const app = await _electron.launch({
+    executablePath: require(path.join(ROOT, 'node_modules', 'electron')),
+    args,
+    env: Object.assign({}, process.env, { LANG: 'en_GB.UTF-8', LC_ALL: 'en_GB.UTF-8', TZ: 'Europe/London' }, options.env || {})
+  });
+
+  let stderrBuffer = '';
+  const verbose = process.env.NIMBUS_TEST_VERBOSE === '1';
+  app.process().on('exit', (code, signal) => {
+    if (verbose || (code !== 0 && code !== null) || signal) console.log('  [app exited: code ' + code + ', signal ' + signal + ']');
+  });
+  app.process().stderr.on('data', (chunk) => {
+    if (verbose) process.stdout.write(String(chunk).replace(/^/gm, '  [stderr] '));
+    stderrBuffer += String(chunk);
+    const lines = stderrBuffer.split('\n');
+    stderrBuffer = lines.pop();
+    for (const line of lines) {
+      if (!isHostNoise(line)) problems.push({ where: 'main stderr', text: line });
+    }
+  });
+
+  const watch = (page) => {
+    if (page.__nimbusWatched) return;
+    page.__nimbusWatched = true;
+    page.on('console', (message) => {
+      if (message.type() !== 'error') return;
+      problems.push({ where: 'console.error in ' + page.url(), text: message.text() });
+    });
+    page.on('pageerror', (error) => {
+      problems.push({ where: 'uncaught exception in ' + page.url(), text: String(error && error.stack ? error.stack : error) });
+    });
+    page.on('crash', () => {
+      problems.push({ where: 'renderer crash', text: page.url() });
+    });
+  };
+  app.context().on('page', watch);
+  app.on('window', watch);
+  for (const page of app.context().pages()) watch(page);
+
+  // Main process: uncaught exceptions, unhandled rejections and console.error.
+  await app.evaluate(() => {
+    global.__nimbusTestErrors = [];
+    const record = (kind, value) => {
+      const text = value && value.stack ? value.stack : String(value);
+      global.__nimbusTestErrors.push(kind + ': ' + text);
+    };
+    process.on('uncaughtException', (error) => record('uncaughtException', error));
+    process.on('unhandledRejection', (reason) => record('unhandledRejection', reason));
+    const original = console.error.bind(console);
+    console.error = (...items) => {
+      record('console.error', items.map((item) => (item && item.stack ? item.stack : String(item))).join(' '));
+      original(...items);
+    };
+  });
+
+  const ui = await app.firstWindow();
+  watch(ui);
+  await ui.waitForLoadState('domcontentloaded');
+  if (options.expect === 'picker') {
+    await waitFor(() => ui.evaluate(() => document.querySelectorAll('#grid .profile-card').length > 0), 'the Profiles window to list the profiles');
+  } else {
+    await waitFor(() => ui.evaluate(() => !!(window.NB && window.NB.tabs && window.NB.tabs.active())), 'the browser UI to create its first tab');
+  }
+
+  async function drainMainErrors() {
+    let list = [];
+    try {
+      list = await app.evaluate(() => (global.__nimbusTestErrors || []).splice(0));
+    } catch (err) {
+      // the app has already quit
+    }
+    for (const text of list) problems.push({ where: 'main process', text });
+  }
+
+  async function close() {
+    await drainMainErrors();
+    const child = app.process();
+    const closed = app.close().catch(() => {});
+    const timer = sleep(15000).then(() => 'timeout');
+    if ((await Promise.race([closed, timer])) === 'timeout') {
+      problems.push({ where: 'test harness', text: 'the app did not quit within 15 s and was killed' });
+      try {
+        child.kill('SIGKILL');
+      } catch (err) {
+        // already gone
+      }
+    }
+    await sleep(200);
+    if (stderrBuffer && !isHostNoise(stderrBuffer)) problems.push({ where: 'main stderr', text: stderrBuffer });
+    stderrBuffer = '';
+  }
+
+  return { app, ui, close, drainMainErrors };
+}
+
+/* ------------------------------------------------------------- UI helpers */
+
+function makeDriver(app, ui) {
+  /** Tabs as the browser UI sees them. */
+  function tabs(page) {
+    return (page || ui).evaluate(() => window.NB.tabs.list.map((t) => ({
+      id: t.id,
+      url: t.url,
+      title: window.NB.tabs.titleOf(t),
+      pinned: !!t.pinned,
+      active: t.id === window.NB.tabs.activeId,
+      loading: !!t.loading,
+      loaded: !!t.webview,
+      favicon: t.favicon || '',
+      canBack: !!t.canBack,
+      canForward: !!t.canForward,
+      zoom: t.zoom
+    })));
+  }
+
+  async function activeTab(page) {
+    const list = await tabs(page);
+    return list.find((t) => t.active) || null;
+  }
+
+  /** Every <webview> guest Playwright knows about. */
+  function guests() {
+    return app.context().pages().filter((page) => !page.isClosed() && !/^file:/.test(page.url()) && page.url() !== '');
+  }
+
+  /** Browser UI pages (one per browser window; the Profiles window is not one). */
+  function uiPages() {
+    return app.windows().filter((page) => !page.isClosed() && /renderer\/index\.html(\?|#|$)/.test(page.url()));
+  }
+
+  /**
+   * The browser UI page of a window of the profile called `name` (private or
+   * normal, default normal), once its UI has started.
+   */
+  function windowOf(name, options) {
+    const wantPrivate = !!(options && options.isPrivate);
+    return waitFor(async () => {
+      for (const page of uiPages()) {
+        const info = await page.evaluate(() => (window.NB && window.NB.tabs && window.NB.tabs.active() && window.NB.profile
+          ? { name: window.NB.profile.name, isPrivate: !!window.NB.isPrivate } : null)).catch(() => null);
+        if (info && info.name === name && info.isPrivate === wantPrivate) return page;
+      }
+      return null;
+    }, 'a ' + (wantPrivate ? 'private ' : '') + 'window of the profile ' + JSON.stringify(name), { timeout: (options && options.timeout) || 20000 });
+  }
+
+  /** The stand-alone Profiles window (start-up picker), once its cards are rendered. */
+  function pickerWindow(options) {
+    return waitFor(async () => {
+      for (const page of app.windows()) {
+        if (page.isClosed() || !/^nimbus:\/\/profiles\/\?picker=1/.test(page.url())) continue;
+        const ready = await page.evaluate(() => document.querySelectorAll('#grid .profile-card').length > 0).catch(() => false);
+        if (ready) return page;
+      }
+      return null;
+    }, 'the stand-alone Profiles window', { timeout: (options && options.timeout) || 20000 });
+  }
+
+  /** The Playwright page of the active tab of a window (default: the first window). */
+  async function activeGuest(page) {
+    const host = page || ui;
+    const token = 'e2e-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+    return waitFor(async () => {
+      await host.evaluate((value) => {
+        const tab = window.NB.tabs.active();
+        return tab && tab.webview && tab.ready ? tab.webview.executeJavaScript('window.__e2eToken = ' + JSON.stringify(value) + '; true') : false;
+      }, token);
+      for (const guest of guests()) {
+        const match = await guest.evaluate((value) => window.__e2eToken === value, token).catch(() => false);
+        if (match) return guest;
+      }
+      return null;
+    }, 'the active tab to be reachable', { timeout: 15000, interval: 150 });
+  }
+
+  /** Wait until the active tab shows `url` (exact string, or a RegExp), has loaded, and return its guest page. */
+  async function waitForActive(url, page) {
+    const host = page || ui;
+    const matches = (value) => (url instanceof RegExp ? url.test(value) : value === url);
+    let seen = null;
+    try {
+      await waitFor(async () => {
+        seen = await activeTab(host);
+        return seen && matches(seen.url) && !seen.loading && seen.loaded;
+      }, 'the active tab to finish loading ' + url, { timeout: 15000 });
+    } catch (err) {
+      err.message += '; active tab: ' + JSON.stringify(seen && { url: seen.url, title: seen.title, loading: seen.loading, loaded: seen.loaded });
+      throw err;
+    }
+    const guest = await activeGuest(host);
+    await guest.waitForLoadState('load').catch(() => {});
+    return guest;
+  }
+
+  /**
+   * Press a key in a window's browser UI through Electron's own input
+   * injection. Used for keys whose handler moves focus into the page (Enter in
+   * the address bar, Escape): Playwright waits for the key-up to be
+   * acknowledged by the document it was aimed at, and when focus has already
+   * moved into the <webview> that acknowledgement can be lost, which would
+   * stall the test although the app is fine.
+   */
+  async function key(name, page) {
+    const win = await app.browserWindow(page || ui);
+    await win.evaluate((browserWindow, keyCode) => {
+      const contents = browserWindow.webContents;
+      contents.sendInputEvent({ type: 'keyDown', keyCode });
+      if (keyCode === 'Enter') contents.sendInputEvent({ type: 'char', keyCode: '\r' });
+      contents.sendInputEvent({ type: 'keyUp', keyCode });
+    }, name);
+    await sleep(60);
+  }
+
+  /**
+   * Put text in the address bar and press Enter. With { type: true } the text
+   * is typed key by key and whatever the address bar makes of it is accepted
+   * (inline autocomplete included). Otherwise the text is inserted in one go
+   * and Delete drops any inline completion, the way a person does who wants
+   * exactly the address they entered.
+   */
+  async function omnibox(text, options) {
+    const o = options || {};
+    const host = o.page || ui;
+    await host.locator('#omnibox').click();
+    if (o.type) {
+      await host.locator('#omnibox-input').fill('');
+      await host.keyboard.type(text, { delay: 5 });
+    } else {
+      await host.locator('#omnibox-input').fill(text);
+      await host.keyboard.press('Delete');
+    }
+    await key('Enter', host);
+  }
+
+  /** Navigate the active tab through the address bar and wait for it. */
+  async function go(url, page) {
+    await omnibox(url, { page });
+    return waitForActive(url, page);
+  }
+
+  /**
+   * The 'command' pathway: click the application-menu item that carries the
+   * accelerator, exactly what the OS does when the shortcut is pressed.
+   */
+  function menuCommand(label) {
+    return app.evaluate(({ Menu, BrowserWindow }, wanted) => {
+      const find = (items) => {
+        for (const item of items) {
+          if (item.label === wanted && !item.submenu) return item;
+          if (item.submenu) {
+            const hit = find(item.submenu.items);
+            if (hit) return hit;
+          }
+        }
+        return null;
+      };
+      const item = find(Menu.getApplicationMenu().items);
+      if (!item) throw new Error('no application menu item labelled ' + wanted);
+      const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+      item.click({}, win, win.webContents);
+      return true;
+    }, label);
+  }
+
+  /** Same pathway, but aimed at one window. */
+  function menuCommandIn(label, title) {
+    return app.evaluate(({ Menu, BrowserWindow }, input) => {
+      const find = (items) => {
+        for (const item of items) {
+          if (item.label === input.label && !item.submenu) return item;
+          if (item.submenu) {
+            const hit = find(item.submenu.items);
+            if (hit) return hit;
+          }
+        }
+        return null;
+      };
+      const item = find(Menu.getApplicationMenu().items);
+      const win = BrowserWindow.getAllWindows().find((w) => w.getTitle().indexOf(input.title) !== -1);
+      if (!item || !win) throw new Error('no menu item or window for ' + JSON.stringify(input));
+      item.click({}, win, win.webContents);
+      return true;
+    }, { label, title });
+  }
+
+  /**
+   * Native menus cannot be clicked from a test, so the OS part is replaced:
+   * the next Menu.popup() "clicks" the row with this label (or dismisses the
+   * menu when there is none). The labels shown are kept for assertions.
+   */
+  function pickFromNextNativeMenu(label) {
+    return app.evaluate(({ Menu }, wanted) => {
+      if (!global.__nimbusMenuStub) {
+        global.__nimbusMenuStub = { queue: [], shown: [] };
+        Menu.prototype.popup = function (options) {
+          const stub = global.__nimbusMenuStub;
+          const labels = this.items.filter((item) => item.type !== 'separator' && item.visible !== false).map((item) => item.label);
+          stub.shown.push(labels);
+          const pick = stub.queue.shift();
+          const item = pick ? this.items.find((entry) => entry.label === pick && entry.enabled !== false) : null;
+          setTimeout(() => {
+            if (item) item.click({}, options && options.window, options && options.window && options.window.webContents);
+            if (options && typeof options.callback === 'function') options.callback();
+          }, 30);
+        };
+      }
+      global.__nimbusMenuStub.queue.push(wanted);
+      return true;
+    }, label);
+  }
+
+  function nativeMenusShown() {
+    return app.evaluate(() => (global.__nimbusMenuStub ? global.__nimbusMenuStub.shown : []));
+  }
+
+  /**
+   * Open a private window the way a person does (app menu → "New private
+   * window") and return the Playwright page of its browser UI.
+   */
+  async function openPrivateWindow() {
+    const known = new Set(app.windows());
+    await ui.locator('#btn-menu').click();
+    await waitFor(() => popoverOpen('app-menu'), 'the app menu');
+    await ui.locator('.menu-row', { hasText: 'New private window' }).click();
+    const page = await waitFor(() => app.windows().find((candidate) => !known.has(candidate) && /renderer\/index\.html$/.test(candidate.url())) || null,
+      'the private window to open', { timeout: 20000 });
+    await page.waitForLoadState('domcontentloaded');
+    await waitFor(() => page.evaluate(() => !!(window.NB && window.NB.tabs && window.NB.tabs.active())), 'the private window UI to start');
+    return page;
+  }
+
+  /** Settings as the store holds them (through the real IPC). */
+  function settings() {
+    return ui.evaluate(() => window.nimbus.settings.get());
+  }
+
+  /** Is a popover with this id open in the browser UI? */
+  function popoverOpen(id, page) {
+    return (page || ui).evaluate((wanted) => window.NB.pop.isOpen(wanted), id);
+  }
+
+  return {
+    tabs, activeTab, guests, uiPages, windowOf, pickerWindow, activeGuest, waitForActive, key, omnibox, go, menuCommand, menuCommandIn,
+    pickFromNextNativeMenu, nativeMenusShown, openPrivateWindow, settings, popoverOpen
+  };
+}
+
+module.exports = {
+  ROOT, FIND_WORD, FIND_COUNT, sleep, waitFor, assert, assertEqual, tempDir, closedPort, startServer, launch, makeDriver
+};

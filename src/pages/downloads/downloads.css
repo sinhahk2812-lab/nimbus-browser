@@ -1,0 +1,113 @@
+/* Nimbus downloads page (nimbus://downloads/) */
+
+.dl-list {
+  overflow: hidden;
+}
+
+.dl-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: 72px;
+  padding: var(--space-3) var(--space-4);
+  transition: background-color var(--dur-instant) linear;
+}
+
+.dl-row + .dl-row {
+  border-top: 1px solid var(--divider);
+}
+
+.dl-row:hover {
+  background-color: var(--state-hover);
+}
+
+.dl-plate {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-sunken);
+  color: var(--text-secondary);
+}
+
+.dl-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-half);
+  min-width: 0;
+}
+
+.dl-name-slot {
+  display: flex;
+  min-width: 0;
+}
+
+.dl-name {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+button.dl-name {
+  color: var(--accent-text);
+}
+
+.dl-row[data-state="cancelled"] .dl-name,
+.dl-row[data-state="interrupted"] .dl-name {
+  color: var(--text-secondary);
+}
+
+.dl-row[data-state="cancelled"] .dl-name {
+  text-decoration: line-through;
+}
+
+.dl-host,
+.dl-status {
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+}
+
+.dl-status {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dl-row[data-state="interrupted"] .dl-status {
+  color: var(--danger);
+}
+
+.dl-progress {
+  max-width: 420px;
+  margin-top: var(--space-1);
+}
+
+.dl-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-half);
+}
+
+@media (max-width: 599.98px) {
+  .dl-row {
+    flex-wrap: wrap;
+  }
+
+  .dl-main {
+    flex-basis: calc(100% - 40px - var(--space-3));
+  }
+
+  .dl-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    padding-left: calc(40px + var(--space-3) - 10px);
+  }
+}

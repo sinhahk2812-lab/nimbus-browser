@@ -1,0 +1,204 @@
+/* Nimbus settings page (nimbus://settings/) */
+
+.banner {
+  margin-bottom: var(--space-4);
+}
+
+.settings-section {
+  scroll-margin-top: calc(var(--shell-top) + var(--page-header-h));
+}
+
+.settings-section > h2 {
+  margin: var(--space-8) 0 var(--space-3);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.settings-section:first-of-type > h2 {
+  margin-top: var(--space-2);
+}
+
+/* Rows wrap instead of squeezing when the control is wide or the page is narrow. */
+.settings-row {
+  flex-wrap: wrap;
+}
+
+.settings-row-text {
+  flex: 1 1 220px;
+}
+
+.settings-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.settings-row .select select {
+  width: 220px;
+  max-width: 100%;
+}
+
+/* ---------- accent swatches ---------- */
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.swatch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 40px;
+  cursor: pointer;
+}
+
+.swatch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.swatch-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: var(--space-1);
+  border-radius: var(--radius-md);
+  color: var(--text-on-accent);
+}
+
+.swatch[data-accent="rain"] .swatch-chip {
+  background-color: var(--swatch-rain);
+}
+
+.swatch[data-accent="sky"] .swatch-chip {
+  background-color: var(--swatch-sky);
+}
+
+.swatch[data-accent="storm"] .swatch-chip {
+  background-color: var(--swatch-storm);
+}
+
+.swatch[data-accent="dawn"] .swatch-chip {
+  background-color: var(--swatch-dawn);
+}
+
+.swatch[data-accent="ember"] .swatch-chip {
+  background-color: var(--swatch-ember);
+}
+
+.swatch[data-accent="moss"] .swatch-chip {
+  background-color: var(--swatch-moss);
+}
+
+.swatch-chip .icon {
+  display: none;
+}
+
+.swatch input:checked + .swatch-chip {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.swatch input:checked + .swatch-chip .icon {
+  display: inline-flex;
+}
+
+.swatch input:focus-visible + .swatch-chip {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.swatch-name {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.swatch input:checked ~ .swatch-name {
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+}
+
+/* ---------- startup ---------- */
+.radio-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.radio-list-field {
+  max-width: 360px;
+  margin: var(--space-1) 0 var(--space-1) var(--space-6);
+}
+
+.url-field {
+  width: 280px;
+  max-width: 100%;
+}
+
+/* ---------- downloads ---------- */
+.download-path {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- about ---------- */
+.about-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-4);
+}
+
+.about-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  min-width: 0;
+}
+
+.about-name {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.01em;
+  line-height: var(--leading-tight);
+}
+
+.about-engine {
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+}
+
+.about-tagline {
+  margin-top: var(--space-1);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 599.98px) {
+  .settings-row-control,
+  .url-field,
+  .settings-row .select,
+  .settings-row .select select {
+    width: 100%;
+  }
+
+  .settings-row-control:has(.switch),
+  .settings-row-control:has(.btn) {
+    width: auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .swatch-chip {
+    border: 1px solid CanvasText;
+    forced-color-adjust: none;
+  }
+}
