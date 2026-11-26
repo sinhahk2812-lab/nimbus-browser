@@ -122,6 +122,7 @@ Inside it, each profile has its own set of files:
 | `profiles/<id>/shortcuts.json` | pinned and hidden tiles of the new tab page |
 | `profiles/<id>/session.json` | the tabs to reopen when Nimbus is set to restore the previous session at start-up |
 | `profiles/<id>/permissions.json` | remembered camera, microphone, location and notification choices |
+| `profiles/<id>/passwords.json` | saved passwords (encrypted where the system allows it — see [Passwords](#passwords)), their sites and usernames, and the "never save" list. Readable by your user account only (mode 0600) |
 | `Partitions/nimbus/` | Chromium's data (cookies, site storage, cache) of the first profile, `default` |
 | `Partitions/nimbus-<id>/` | the same for every other profile |
 
@@ -176,6 +177,89 @@ is room, and the window title names the profile).
 Profiles separate things for convenience. They are not a security boundary
 between people: anyone who can use your account on this computer can open any
 profile.
+
+## Passwords
+
+Nimbus can remember the passwords you sign in with, one vault per profile.
+
+- **Save:** after a sign-in goes through, a key appears in the address bar with
+  "Save password?" (or "Update password?" when the password of a saved login
+  changed): Save, Never for this site, or Not now. Nimbus never saves without
+  asking, and never offers in a private window.
+- **Fill:** click (or tab into) the username or password field of a site you
+  saved a login for and a small list of your logins appears under the field.
+  Click one, or press Down and Enter, and both fields are filled. Nothing is
+  filled until you choose, and nothing is submitted for you.
+- **Manage:** `nimbus://passwords/` (app menu → Passwords): search, show, copy,
+  edit, delete (with Undo), add by hand, generate a strong password, the list
+  of sites Nimbus never saves for, and import / export as a CSV file in the
+  format other browsers use (`name,url,username,password`).
+- **Settings → Passwords** has the two switches (offer to save, offer to fill).
+  "Clear browsing data" has a "Saved passwords" box.
+- Cloning a profile copies its passwords only when "Saved passwords" is ticked.
+
+### How passwords are protected, and how they are not
+
+Passwords are encrypted with a key kept by the operating system: macOS
+Keychain, Windows DPAPI, or on Linux the secret service (GNOME Keyring /
+KWallet). **On a Linux system without such a keyring there is no real key to
+use.** Nimbus then turns saving off, says so on the Passwords page and in
+Settings, and saves only after you choose "Save passwords anyway…" — in which
+case the passwords are merely scrambled (or, when no encryption is available at
+all, stored as readable text) and any program running under your account can
+recover them. Site addresses and usernames are never encrypted.
+
+What the password manager protects against:
+
+- **Other websites.** A login is only offered to, and filled into, the
+  top-level page of exactly the address it was saved for — same scheme, host
+  and port — after your own click or key press. A page cannot read the vault,
+  cannot ask for a fill, and cannot tell that Nimbus has a login for it until
+  you fill it. Look-alike domains, sub-domains, the `http` version of an
+  `https` site, and frames inside a page get nothing.
+- **A page that has taken over its own tab's process.** All it can send are
+  four narrow messages; Nimbus works out the address itself and checks
+  everything. The worst it can do is make "Save password?" appear for its own
+  site.
+- **Someone reading your profile folder or a backup of it** — when an OS keyring
+  is in use. Without one, see above.
+- **Shoulder surfing and stale clipboards.** Passwords are hidden until you ask,
+  hide again after 30 seconds or when you leave the tab, and a copied password
+  is removed from the clipboard after 30 seconds (and when Nimbus quits) unless
+  you copied something else in the meantime.
+
+What it does not protect against:
+
+- **Anyone using your unlocked computer account.** There is no master password
+  and nothing asks again: whoever can use your session can open the Passwords
+  page and show or export everything. Lock your computer.
+- **Malware running as you.** It can ask the system for the same key, read
+  memory or record what you type.
+- **Phishing where you type the password yourself**, and sites that are
+  themselves compromised. (Nimbus *not* offering a login on a site you expected
+  it for is a useful warning sign, nothing more.)
+- **Exported files.** The CSV file is readable text; delete it when you are done.
+- **Other profiles.** Profiles are not a security boundary.
+
+There is no sync, no breach checking and no password-strength rating.
+
+Known limits of saving and filling:
+
+- Sign-in forms inside frames (embedded sign-in boxes served from another
+  address, for example) are neither saved nor filled.
+- Sign-ins that use the browser's own "HTTP authentication" dialog, passkeys,
+  or one-time codes are not handled.
+- A login saved for `https://example.com` is not offered on
+  `https://www.example.com` or `https://login.example.com`: save it once per
+  address, or edit the address on the Passwords page.
+- Nimbus decides that a sign-in worked when the page that follows has no
+  password field (or the form disappears). Sites that show a sign-in form
+  again right after signing in, or that keep the form on screen, get no offer;
+  sites that leave the sign-in page for another reason within half a minute of
+  a typed password can get an offer although the sign-in failed. Use "Not now".
+- Two-step sign-ins (username on one page, password on the next) are saved
+  without a username; you can type it in the bubble before saving.
+- Fields built from something other than a real password box are not seen.
 
 ### Private windows
 
@@ -237,6 +321,9 @@ src/
     ipc.js           every IPC channel, with sender validation
     store.js         JSON persistence (settings, bookmarks, history, …)
     downloads.js     download handling
+    passwords.js     password manager: offers, fill, Passwords page operations
+    vault.js         the per-profile password vault file and its rules
+    csv.js           CSV reader and writer (password import / export)
     permissions.js   site permission prompts and remembered choices
     guests.js        rules for tab contents (<webview>)
     context-menu.js  native context menus
@@ -244,7 +331,8 @@ src/
     suggest.js       search suggestions
     urls.js          URL helpers
     preload.js       preload of the browser UI (window.nimbus)
-    page-preload.js  preload of tabs (window.nimbusPage, nimbus:// pages only)
+    page-preload.js  preload of tabs (window.nimbusPage on nimbus:// pages only;
+                     sign-in form capture and fill on web pages, exposing nothing)
   renderer/    the browser UI: tab strip, toolbar, popovers
   pages/       built-in nimbus:// pages
   shared/      design tokens and icons used by both
@@ -261,7 +349,10 @@ application, browses a small web server that the test itself starts on
 bookmarks, history, find in page, zoom, downloads, permissions, every control
 on the settings page, private windows, the error page, session restore, and
 (in `test/profiles.e2e.js`) profiles: migration of an old data folder, isolation
-between profiles, the Profiles page and cloning. Any
+between profiles, the Profiles page and cloning, and (in
+`test/passwords.e2e.js`) the password manager against two sign-in sites the
+test starts itself: saving, updating, filling, the origin rules, the Passwords
+page, import and export, and the three protection levels. Any
 console error or uncaught exception in the main process, the browser UI or a
 built-in page fails the run.
 
@@ -281,6 +372,11 @@ pictures of the main views (it captures the X display with ImageMagick's
 - Web pages get no browser API at all. `window.nimbusPage` exists only on
   top-level `nimbus://` pages, and the main process checks the calling frame on
   every request.
+- Saved passwords never reach the browser UI's own process: it is told site
+  names and usernames only. A password goes from the main process straight to
+  the page it was saved for, after you choose it, or to `nimbus://passwords/`
+  when you ask to see it. See [Passwords](#passwords) for what that does and
+  does not protect against.
 - `nimbus://` pages cannot be embedded in, linked to, or loaded as a resource by
   web content.
 - Tabs can only show `http`, `https`, `file`, `nimbus`, `about:blank`, `data`,

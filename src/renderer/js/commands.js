@@ -103,6 +103,8 @@
     T.openUrl('view-source:' + tab.url, 'new-fg');
   }
   function escapeFromPage() {
+    /* the saved-logins list goes first, and only it */
+    if (NB.passwords.closeList()) return;
     if (NB.pop.current) {
       NB.pop.close('escape');
       return;
@@ -201,6 +203,19 @@
       case 'open-profiles':
         T.openInternal('nimbus://profiles/');
         break;
+      case 'open-passwords':
+        T.openInternal('nimbus://passwords/');
+        break;
+      /* the saved-logins list: keys relayed by main while focus is in the page */
+      case 'fill-next':
+        NB.passwords.next();
+        break;
+      case 'fill-prev':
+        NB.passwords.prev();
+        break;
+      case 'fill-choose':
+        NB.passwords.chooseHighlighted();
+        break;
       case 'profile-menu':
         NB.profiles.openMenu();
         break;
@@ -234,6 +249,7 @@
         break;
       case 'page-pointer-down':
         /* a press inside the page (sent by main: such events never reach this document) */
+        NB.passwords.closeList();
         NB.pop.closePassive();
         break;
     }

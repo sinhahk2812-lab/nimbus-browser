@@ -76,6 +76,7 @@ function start() {
   ctx.profiles = require('./profiles').create(ctx);
   ctx.profiles.migrate();
 
+  ctx.passwords = require('./passwords').create(ctx);
   ctx.ipc = require('./ipc').create(ctx);
   ctx.broadcast = ctx.ipc.broadcast;
   ctx.permissions = require('./permissions').create(ctx);
@@ -223,6 +224,15 @@ function start() {
     }
     // Windows closing one after another must not rewrite "last used profile".
     ctx.quitting = true;
+    // A password copied from the Passwords page does not outlive the app. The
+    // clipboard can only be read asynchronously, so the quit waits for that
+    // check (half a second at most) and is then asked for again.
+    if (ctx.passwords.hasCopied()) {
+      event.preventDefault();
+      const done = () => app.quit();
+      Promise.race([ctx.passwords.clearClipboardNow(), new Promise((resolve) => setTimeout(resolve, 500))]).then(done, done);
+      return;
+    }
     // A clone in progress stops; what it left behind is removed at the next start.
     ctx.clone.abort();
     ctx.profiles.flushAllSync();
@@ -250,6 +260,8 @@ function start() {
     themeProfileId = choice.profileId || ctx.profiles.lastUsedId();
     applyTheme();
     ctx.sessions.setupDefault();
+    // How well passwords can be protected here (F3.3); not awaited.
+    ctx.passwords.refreshLevel();
     ctx.ipc.install();
     ctx.appMenu.install(themeProfileId);
 

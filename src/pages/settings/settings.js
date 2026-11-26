@@ -6,7 +6,7 @@
   var api = kit.api;
   var el = kit.el;
 
-  var SECTIONS = ['appearance', 'search', 'startup', 'downloads', 'privacy', 'about'];
+  var SECTIONS = ['appearance', 'search', 'startup', 'downloads', 'passwords', 'privacy', 'about'];
   var RADIO_KEYS = ['theme', 'accent', 'density', 'startup'];
 
   var $ = function (id) { return document.getElementById(id); };
@@ -117,6 +117,36 @@
     if (engineSelect.value !== settings.searchEngine) engineSelect.value = settings.searchEngine;
   }
 
+  /* ------------------------------------------------------------ passwords */
+
+  // Whether passwords can be stored here at all (features spec F3.3, F3.11).
+  var passwordStorage = (api.bootstrap && api.bootstrap.passwordStorage) || { protection: 'os', canStore: true };
+  var offerSave = $('offer-save');
+  var offerSaveDesc = $('offer-save-desc');
+
+  function paintPasswords(settings) {
+    var canStore = passwordStorage.canStore !== false;
+    offerSave.disabled = !canStore;
+    // Off and disabled whatever is stored: nothing can be saved securely here.
+    offerSave.setAttribute('aria-checked', String(canStore && !!settings.offerToSavePasswords));
+    offerSaveDesc.textContent = canStore
+      ? 'Nimbus asks before saving. Never in private windows.'
+      : 'Turned off because passwords can\'t be stored securely on this computer.';
+  }
+
+  function refreshPasswordStorage() {
+    if (typeof api.passwordStatus !== 'function') return;
+    Promise.resolve(api.passwordStatus()).then(function (status) {
+      if (!status) return;
+      passwordStorage = { protection: status.protection, canStore: status.canStore };
+      paintPasswords(current());
+    }, function () {});
+  }
+
+  $('manage-passwords').addEventListener('click', function () {
+    api.openUrl('nimbus://passwords/');
+  });
+
   function paint(settings) {
     if (!settings) return;
 
@@ -130,6 +160,7 @@
       switches[j].setAttribute('aria-checked', String(!!settings[switches[j].getAttribute('data-setting')]));
     }
 
+    paintPasswords(settings);
     paintEngines(settings);
 
     startupField.hidden = settings.startup !== 'page';
@@ -290,6 +321,9 @@
 
   paint(current());
   kit.onSettings(paint);
+  // The opt-in on the Passwords page changes what "Offer to save" can do.
+  kit.onSettings(refreshPasswordStorage);
+  refreshPasswordStorage();
   kit.settingsReady.then(function (settings) {
     paint(settings || current());
     fromHash(false);

@@ -460,7 +460,7 @@ module.exports.run = async function run(env) {
     });
     assertEqual(view.title + '/' + view.heading, 'Profiles/Profiles', 'document title and heading');
     assertEqual(view.current, 'Profiles', 'the sidebar marks Profiles as the current page');
-    assertEqual(JSON.stringify(view.nav), JSON.stringify(['Bookmarks', 'History', 'Downloads', 'Profiles', 'Settings']), 'sidebar order');
+    assertEqual(JSON.stringify(view.nav), JSON.stringify(['Bookmarks', 'History', 'Downloads', 'Passwords', 'Profiles', 'Settings']), 'sidebar order');
     assertEqual(view.name, 'Personal', 'card name');
     assertEqual(view.badge, 'This profile', 'badge on the card of this tab\'s profile');
     assertEqual(view.status, 'Open in 1 window', 'status line');

@@ -85,6 +85,7 @@
     applySettings(NB.settings);
     NB.commands.init();
     NB.permissions.init();
+    NB.passwords.init();
     NB.bookmarks.init();
     NB.downloads.init();
     NB.profiles.init();

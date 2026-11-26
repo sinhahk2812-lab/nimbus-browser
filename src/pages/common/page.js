@@ -998,6 +998,7 @@
       check('cookies', 'Cookies and other site data', false, 'Signs you out of most sites.'),
       check('cache', 'Cached images and files', true),
       check('downloads', 'Download list', false, 'Your downloaded files stay on your computer.'),
+      check('passwords', 'Saved passwords', false, 'Removes passwords saved in this profile in the chosen time range.'),
       el('p', { class: 'dialog-note', text: 'Cookies and cached files are always cleared for all time.' })
     ]);
     return dialog({
@@ -1021,6 +1022,7 @@
           cookies: boxes.cookies.checked,
           cache: boxes.cache.checked,
           downloads: boxes.downloads.checked,
+          passwords: boxes.passwords.checked,
           since: range ? Date.now() - range : 0
         });
       }

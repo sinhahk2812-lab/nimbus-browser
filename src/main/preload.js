@@ -140,6 +140,19 @@ if (location.protocol === 'file:' && isTopFrame()) {
       onChange: function (callback) { return subscribe('nimbus:profiles:changed', callback); }
     },
 
+    // Site names and usernames only: no channel here ever carries a password.
+    passwords: {
+      resolveOffer: invoke('passwords:resolveOffer'),
+      fill: invoke('passwords:fill'),
+      setPickerArmed: invoke('passwords:setPickerArmed'),
+      dismissPicker: invoke('passwords:dismissPicker'),
+      tabHidden: invoke('passwords:tabHidden'),
+      onOffer: function (callback) { return subscribe('nimbus:passwords:offer', callback); },
+      onOfferEnded: function (callback) { return subscribe('nimbus:passwords:offerEnded', callback); },
+      onFillOffer: function (callback) { return subscribe('nimbus:passwords:fillOffer', callback); },
+      onFillEnded: function (callback) { return subscribe('nimbus:passwords:fillEnded', callback); }
+    },
+
     permissions: {
       onRequest: function (callback) { return subscribe('nimbus:permissions:request', callback); },
       respond: invoke('permissions:respond')

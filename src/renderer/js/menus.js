@@ -62,6 +62,7 @@
       cmd('Bookmarks', 'bookmark', 'open-bookmarks'),
       cmd('History', 'history', 'open-history'),
       cmd('Downloads', 'download', 'open-downloads'),
+      { label: 'Passwords', icon: 'key', action: function () { run('open-passwords'); } },
       { separator: true },
       { group: true, label: 'Zoom', build: zoomRow },
       { separator: true },

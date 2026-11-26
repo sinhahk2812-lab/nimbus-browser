@@ -18,6 +18,7 @@
         <li><a class="nav-item" href="nimbus://bookmarks/"><span class="icon" data-icon="bookmark"></span><span>Bookmarks</span></a></li>
         <li><a class="nav-item" href="nimbus://history/"><span class="icon" data-icon="history"></span><span>History</span></a></li>
         <li><a class="nav-item" href="nimbus://downloads/"><span class="icon" data-icon="download"></span><span>Downloads</span></a></li>
+        <li><a class="nav-item" href="nimbus://passwords/"><span class="icon" data-icon="key"></span><span>Passwords</span></a></li>
         <li><a class="nav-item" href="nimbus://profiles/"><span class="icon" data-icon="profile"></span><span>Profiles</span></a></li>
         <li>
           <a class="nav-item" href="nimbus://settings/" aria-current="page"><span class="icon" data-icon="settings"></span><span>Settings</span></a>
@@ -26,6 +27,7 @@
             <li><a class="subnav-item" href="#search">Search</a></li>
             <li><a class="subnav-item" href="#startup">On startup</a></li>
             <li><a class="subnav-item" href="#downloads">Downloads</a></li>
+            <li><a class="subnav-item" href="#passwords">Passwords</a></li>
             <li><a class="subnav-item" href="#privacy">Privacy</a></li>
             <li><a class="subnav-item" href="#about">About</a></li>
           </ul>
@@ -150,6 +152,33 @@
               <div class="settings-row">
                 <div class="settings-row-text"><span class="settings-row-label" id="ask-save-label">Ask where to save each file</span></div>
                 <div class="settings-row-control"><button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="ask-save-label" data-setting="askWhereToSave"></button></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-section" id="passwords" aria-labelledby="passwords-title">
+            <h2 id="passwords-title" tabindex="-1">Passwords</h2>
+            <div class="card">
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="offer-save-label">Offer to save passwords</span>
+                  <span class="settings-row-desc" id="offer-save-desc">Nimbus asks before saving. Never in private windows.</span>
+                </div>
+                <div class="settings-row-control"><button class="switch" id="offer-save" type="button" role="switch" aria-checked="false" aria-labelledby="offer-save-label" aria-describedby="offer-save-desc" data-setting="offerToSavePasswords"></button></div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="offer-fill-label">Offer to fill saved passwords</span>
+                  <span class="settings-row-desc" id="offer-fill-desc">Shows your saved logins when you click a sign-in field. Nothing is filled until you choose.</span>
+                </div>
+                <div class="settings-row-control"><button class="switch" id="offer-fill" type="button" role="switch" aria-checked="false" aria-labelledby="offer-fill-label" aria-describedby="offer-fill-desc" data-setting="offerToFillPasswords"></button></div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="manage-passwords-label">Saved passwords</span>
+                  <span class="settings-row-desc" id="manage-passwords-desc">See, edit, import or export what Nimbus has saved.</span>
+                </div>
+                <div class="settings-row-control"><button class="btn btn-secondary" id="manage-passwords" type="button" aria-describedby="manage-passwords-label manage-passwords-desc">Manage passwords</button></div>
               </div>
             </div>
           </section>

@@ -96,7 +96,10 @@
     askWhereToSave: false,
     doNotTrack: false,
     blockThirdPartyCookies: false,
-    searchSuggestions: true
+    searchSuggestions: true,
+    offerToSavePasswords: true,
+    offerToFillPasswords: true,
+    allowWeakPasswordStorage: false
   };
   var settingsEvents = emitter();
   var VALID = {
@@ -450,6 +453,99 @@
     }, 150);
   }
 
+  /* ------------------------------------------------------------ passwords */
+  // ?mock-protection=weak|none shows the weak-storage note.
+  var protection = ['weak', 'none'].indexOf(params.get('mock-protection')) !== -1 ? params.get('mock-protection') : 'os';
+  var weakOptIn = false;
+  var passwordEvents = emitter();
+  var logins = EMPTY ? [] : [
+    { id: 'a1b2c3d4e5f60718', origin: 'https://accounts.example.com', username: 'robin@example.com', password: 'cumulus-Harbour-41', createdAt: now - 40 * DAY, updatedAt: now - 9 * DAY, lastUsedAt: now - 2 * HOUR },
+    { id: 'b2c3d4e5f6071829', origin: 'https://www.seat61.com', username: 'robin', password: 'Lisbon*Porto*2026', createdAt: now - 12 * DAY, updatedAt: now - 12 * DAY, lastUsedAt: now - 3 * DAY },
+    { id: 'c3d4e5f607182930', origin: 'http://192.168.1.1', username: 'admin', password: 'router-admin', createdAt: now - 200 * DAY, updatedAt: now - 200 * DAY, lastUsedAt: 0 }
+  ];
+  var neverSave = EMPTY ? [] : ['https://bank.example'];
+  var removedLogins = {};
+
+  function publicLogin(login) {
+    return { id: login.id, origin: login.origin, username: login.username, createdAt: login.createdAt, updatedAt: login.updatedAt, lastUsedAt: login.lastUsedAt, unreadable: false };
+  }
+  function findLogin(id) {
+    return logins.filter(function (login) { return login.id === id; })[0] || null;
+  }
+  function mockOrigin(site) {
+    try {
+      var parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(String(site)) ? String(site) : 'https://' + site);
+      return /^https?:$/.test(parsed.protocol) ? parsed.origin : null;
+    } catch (err) {
+      return null;
+    }
+  }
+  function passwordStatus() {
+    return { protection: protection, backend: protection === 'os' ? 'gnome_libsecret' : protection === 'weak' ? 'basic_text' : 'unavailable',
+      canStore: protection === 'os' || weakOptIn, optedIn: weakOptIn, count: logins.length, isPrivate: PRIVATE };
+  }
+  var passwordsApi = {
+    status: function () { return later(passwordStatus()); },
+    list: function () { return later({ logins: logins.map(publicLogin), never: neverSave }); },
+    reveal: function (id) { var login = findLogin(id); return later(login ? login.password : null); },
+    copy: function (id) { return later(!!findLogin(id)); },
+    copyText: function (text) { return later(typeof text === 'string' && text.length > 0); },
+    add: function (input) {
+      var origin = mockOrigin(input && input.site);
+      if (!origin) return later({ ok: false, error: 'invalid-site' });
+      if (!input.password) return later({ ok: false, error: 'invalid' });
+      if (logins.some(function (login) { return login.origin === origin && login.username === input.username; })) return later({ ok: false, error: 'exists' });
+      var login = { id: 'm' + Date.now().toString(16), origin: origin, username: String(input.username || ''), password: input.password, createdAt: Date.now(), updatedAt: Date.now(), lastUsedAt: 0 };
+      logins.push(login);
+      passwordEvents.emit();
+      return later({ ok: true, login: publicLogin(login) });
+    },
+    update: function (id, patch) {
+      var login = findLogin(id);
+      if (!login) return later({ ok: false, error: 'not-found' });
+      var origin = patch && patch.site !== undefined ? mockOrigin(patch.site) : login.origin;
+      if (!origin) return later({ ok: false, error: 'invalid-site' });
+      login.origin = origin;
+      if (patch && typeof patch.username === 'string') login.username = patch.username;
+      if (patch && patch.password) login.password = patch.password;
+      login.updatedAt = Date.now();
+      passwordEvents.emit();
+      return later({ ok: true, login: publicLogin(login) });
+    },
+    remove: function (id) {
+      var login = findLogin(id);
+      if (!login) return later({ ok: false, error: 'not-found' });
+      logins.splice(logins.indexOf(login), 1);
+      removedLogins['undo-' + id] = login;
+      passwordEvents.emit();
+      return later({ ok: true, undoToken: 'undo-' + id });
+    },
+    restore: function (token) {
+      var login = removedLogins[token];
+      if (!login) return later({ ok: false, error: 'expired' });
+      delete removedLogins[token];
+      logins.push(login);
+      passwordEvents.emit();
+      return later({ ok: true });
+    },
+    removeNever: function (origin) {
+      neverSave = neverSave.filter(function (item) { return item !== origin; });
+      passwordEvents.emit();
+      return later({ ok: true });
+    },
+    optIn: function () {
+      weakOptIn = true;
+      settings.allowWeakPasswordStorage = true;
+      settingsEvents.emit(settings);
+      return later({ ok: true });
+    },
+    importCsv: function () { return later({ ok: true, imported: 42, duplicates: 3, invalid: 1 }); },
+    exportCsv: function () { return later({ ok: true, exported: logins.length, skipped: 0, path: '/home/robin/Downloads/Nimbus passwords.csv' }); },
+    showExported: function () { return later(true); },
+    onChange: function (callback) { return passwordEvents.on(callback); },
+    onHide: function () { return function () {}; }
+  };
+
   /* ------------------------------------------------------------------ api */
   window.NimbusMockPage = {
     bootstrap: {
@@ -457,10 +553,13 @@
       isPrivate: PRIVATE,
       platform: 'linux',
       profile: PICKER ? null : { id: 'default', name: 'Personal', accent: settings.accent, glyph: 'initial' },
-      picker: PICKER
+      picker: PICKER,
+      passwordStorage: { protection: protection, canStore: protection === 'os' }
     },
     isPrivate: PRIVATE,
     profiles: profilesApi,
+    passwords: passwordsApi,
+    passwordStatus: function () { return later(passwordStatus()); },
 
     settings: {
       get: function () { return later(settings); },

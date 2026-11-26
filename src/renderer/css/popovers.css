@@ -537,3 +537,151 @@
   text-align: center;
   color: var(--text-tertiary);
 }
+
+/* ---------- password manager (features spec F3.9) ---------- */
+#btn-key {
+  color: var(--accent-text);
+}
+
+/* save / update bubble */
+.pw-bubble {
+  width: 336px;
+}
+.pw-site {
+  margin-top: var(--space-3);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-insecure,
+.fill-insecure {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--danger);
+}
+.pw-insecure {
+  margin-top: var(--space-1);
+}
+.pw-value {
+  min-height: var(--space-5);
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pw-value.is-empty {
+  color: var(--text-tertiary);
+}
+.pw-dots {
+  font-family: var(--font-mono);
+}
+
+/* saved logins under a sign-in field: a fade only, it must not look like page content moving */
+.fill-list {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-menu);
+  max-width: calc(100vw - var(--space-4));
+  padding: var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  color: var(--text-primary);
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  animation: nb-fill-in var(--dur-fast) linear;
+}
+@keyframes nb-fill-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.fill-insecure {
+  padding: 6px 10px;
+}
+.fill-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--suggest-row-h);
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color var(--dur-instant) linear;
+}
+.fill-row:hover {
+  background-color: var(--state-hover);
+}
+.fill-row[aria-selected="true"] {
+  background-color: var(--accent-soft);
+}
+.fill-row[aria-selected="true"]:hover {
+  background-color: var(--accent-soft-hover);
+}
+.fill-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-tertiary);
+}
+.fill-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+}
+.fill-name.is-empty {
+  color: var(--text-tertiary);
+}
+.fill-dots {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+}
+.fill-row[aria-selected="true"] .fill-icon,
+.fill-row[aria-selected="true"] .fill-dots,
+.fill-row[aria-selected="true"] .fill-name.is-empty {
+  color: var(--text-secondary);
+}
+.fill-divider {
+  height: 1px;
+  margin: var(--space-1) 0;
+  background: var(--divider);
+}
+.fill-manage {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: default;
+  transition: background-color var(--dur-instant) linear;
+}
+.fill-manage:hover {
+  background-color: var(--state-hover);
+}
+
+@media (forced-colors: active) {
+  .fill-list {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .fill-row[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

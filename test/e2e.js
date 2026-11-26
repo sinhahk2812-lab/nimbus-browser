@@ -18,6 +18,7 @@ const {
   FIND_WORD, FIND_COUNT, sleep, waitFor, assert, assertEqual, tempDir, closedPort, startServer, launch, makeDriver
 } = require('./lib');
 const profileSteps = require('./profiles.e2e');
+const passwordSteps = require('./passwords.e2e');
 
 const results = [];
 const problems = [];
@@ -101,6 +102,9 @@ async function main() {
     profileSteps.unitChecks(scratchDirs);
   });
   await profileSteps.migrationRun({ step, launch, makeDriver, problems, scratchDirs });
+  await step('passwords: csv.js and vault.js rules — parsing, exact-origin matching, encryption at rest, import and export (plain Node, no app)', async () => {
+    await passwordSteps.unitChecks(scratchDirs);
+  });
 
   let lateServer = null;
   let session = await launch({ userDataDir, problems });
@@ -1025,7 +1029,7 @@ async function main() {
     await waitFor(() => page.evaluate(() => !!document.querySelector('dialog[open]')), 'the clear-data dialog');
     assertEqual(await text(page, 'dialog .dialog-title'), 'Clear browsing data', 'dialog title');
     const boxes = await page.evaluate(() => Array.from(document.querySelectorAll('dialog input[type="checkbox"]')).map((box) => box.name + ':' + box.checked));
-    assertEqual(JSON.stringify(boxes), JSON.stringify(['history:true', 'cookies:false', 'cache:true', 'downloads:false']), 'default checkboxes');
+    assertEqual(JSON.stringify(boxes), JSON.stringify(['history:true', 'cookies:false', 'cache:true', 'downloads:false', 'passwords:false']), 'default checkboxes');
     await page.locator('dialog select[name="range"]').selectOption('0');
     await page.locator('dialog button[type="submit"]').click();
     await waitFor(() => page.evaluate(() => !document.querySelector('dialog[open]')), 'the dialog to close');
@@ -1409,11 +1413,17 @@ async function main() {
   session = await profileSteps.run({ step, session, launch, makeDriver, userDataDir, downloadDir, server, base, problems });
 
   await session.close();
+
+  /* ======================================================================
+   * 19. Password manager (test/passwords.e2e.js)
+   * ==================================================================== */
+  await passwordSteps.run({ step, launch, makeDriver, problems, scratchDirs });
+
   await server.close();
   if (lateServer) await lateServer.close();
 
   /* ======================================================================
-   * 19. Nothing may have logged an error anywhere
+   * 20. Nothing may have logged an error anywhere
    * ==================================================================== */
   await step('no console errors, page errors or uncaught exceptions in main, the browser UI or any internal page', async () => {
     if (problems.length) {

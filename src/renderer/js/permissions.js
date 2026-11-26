@@ -129,6 +129,8 @@
     var blocked = !!NB.pop.current;
     if (shown && (!request || shown.request !== request || blocked)) hide(false);
     if (request && !shown && !blocked) show(tab, request);
+    /* the password bubble waits its turn behind this one */
+    NB.bus.emit('permission-changed');
   }
 
   function denyAll(tab) {

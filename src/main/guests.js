@@ -217,6 +217,7 @@ function create(ctx) {
     };
     wc.on('did-navigate', (event, url, httpResponseCode) => {
       ctx.permissions.onNavigate(wc, url);
+      ctx.passwords.onNavigate(wc, url, httpResponseCode);
       pruneStaleErrorEntries(wc, url);
       if (httpResponseCode >= 400) {
         lastRecordedUrl = '';
@@ -246,7 +247,12 @@ function create(ctx) {
 
     wc.on('context-menu', (event, params) => ctx.contextMenu.showForGuest(wc, params));
 
+    // After a sign-in was submitted, the next document is asked whether the form is gone.
+    wc.on('dom-ready', () => ctx.passwords.onDomReady(wc));
+
     wc.on('before-input-event', (event, input) => {
+      // While the saved-logins list shows, the arrow keys and Enter go to it.
+      if (ctx.passwords.handleGuestInput(wc, event, input)) return;
       const owner = host();
       if (owner) ctx.appMenu.handleInput(owner, event, input, true);
     });
@@ -287,7 +293,10 @@ function create(ctx) {
       if (choice === 0) event.preventDefault();
     });
 
-    wc.once('destroyed', () => ctx.permissions.dropContents(contentsId));
+    wc.once('destroyed', () => {
+      ctx.permissions.dropContents(contentsId);
+      ctx.passwords.onDestroyed(contentsId);
+    });
   }
 
   return { PAGE_PRELOAD, hardenAttach, setupGuest };

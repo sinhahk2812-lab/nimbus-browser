@@ -399,8 +399,9 @@ function create(ctx) {
       dead: false,
       /** Resolves when the profile is ready to host a window. */
       ready: Promise.resolve(),
-      /** Filled in by the password manager and the extension system. */
-      vault: null,
+      /** The password vault (F3): its file is read on first use. */
+      vault: ctx.passwords.createVault(dir),
+      /** Filled in by the extension system. */
       extensions: null,
       session() {
         if (!ses) {
@@ -706,6 +707,8 @@ function create(ctx) {
       if (rt) {
         rt.dead = true;
         rt.store.kill();
+        rt.vault.kill();
+        ctx.passwords.forgetProfile(id);
         if (ctx.extensions && typeof ctx.extensions.unloadAll === 'function') {
           await Promise.resolve(ctx.extensions.unloadAll(rt)).catch(() => {});
         }
@@ -720,6 +723,7 @@ function create(ctx) {
       ctx.downloads.forget(id);
 
       if (rt) await rt.store.settled().catch(() => {});
+      if (rt) await rt.vault.settled().catch(() => {});
       await fs.promises.rm(profileDir(userData, id), { recursive: true, force: true }).catch(() => {});
 
       await session.defaultSession.clearCache().catch(() => {});

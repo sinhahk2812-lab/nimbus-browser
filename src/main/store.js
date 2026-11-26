@@ -60,9 +60,11 @@ class JsonFile {
    * @param {string} name       collection name (file is <name>.json)
    * @param {() => any} defaults factory for the default document
    * @param {(raw: any, defaults: any) => any} [normalise] merges/validates loaded data
+   * @param {{mode?: number}} [options] mode: permission bits of the file (e.g. 0o600)
    */
-  constructor(dir, name, defaults, normalise) {
+  constructor(dir, name, defaults, normalise, options) {
     this.dir = dir;
+    this.mode = options && Number.isInteger(options.mode) ? options.mode : null;
     this.name = name;
     this.file = path.join(dir, name + '.json');
     this.tmp = this.file + '.tmp';
@@ -148,11 +150,11 @@ class JsonFile {
     const generation = this.generation;
     this.writing = fs.promises
       .mkdir(this.dir, { recursive: true })
-      .then(() => fs.promises.writeFile(this.tmp, text, 'utf8'))
+      .then(() => fs.promises.writeFile(this.tmp, text, this.writeOptions()))
       .then(() => {
         // A synchronous flush that happened meanwhile wrote newer data.
         if (generation !== this.generation || this.dead) return fs.promises.unlink(this.tmp);
-        return fs.promises.rename(this.tmp, this.file);
+        return this.applyModeAsync(this.tmp).then(() => fs.promises.rename(this.tmp, this.file));
       })
       .catch(() => {
         this.dirty = true;
@@ -161,6 +163,16 @@ class JsonFile {
         this.writing = null;
       });
     return this.writing;
+  }
+
+  writeOptions() {
+    return this.mode === null ? 'utf8' : { encoding: 'utf8', mode: this.mode };
+  }
+
+  /** A temp file left by an earlier run may have other bits: set them before the rename. */
+  applyModeAsync(file) {
+    if (this.mode === null) return Promise.resolve();
+    return fs.promises.chmod(file, this.mode).catch(() => {});
   }
 
   /** Write pending changes immediately (used on quit). */
@@ -176,7 +188,14 @@ class JsonFile {
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       const tmp = this.file + '.flush.tmp';
-      fs.writeFileSync(tmp, this.payload(), 'utf8');
+      fs.writeFileSync(tmp, this.payload(), this.writeOptions());
+      if (this.mode !== null) {
+        try {
+          fs.chmodSync(tmp, this.mode);
+        } catch (err) {
+          // Windows: permission bits do not apply.
+        }
+      }
       fs.renameSync(tmp, this.file);
     } catch (err) {
       this.dirty = true;
@@ -234,7 +253,11 @@ function defaultSettings() {
     askWhereToSave: false,
     doNotTrack: false,
     blockThirdPartyCookies: false,
-    searchSuggestions: true
+    searchSuggestions: true,
+    offerToSavePasswords: true,
+    offerToFillPasswords: true,
+    // The explicit opt-in to storing passwords without real encryption (F3.3).
+    allowWeakPasswordStorage: false
   };
 }
 
@@ -278,7 +301,10 @@ const SETTING_VALIDATORS = {
   askWhereToSave: (v) => (typeof v === 'boolean' ? v : undefined),
   doNotTrack: (v) => (typeof v === 'boolean' ? v : undefined),
   blockThirdPartyCookies: (v) => (typeof v === 'boolean' ? v : undefined),
-  searchSuggestions: (v) => (typeof v === 'boolean' ? v : undefined)
+  searchSuggestions: (v) => (typeof v === 'boolean' ? v : undefined),
+  offerToSavePasswords: (v) => (typeof v === 'boolean' ? v : undefined),
+  offerToFillPasswords: (v) => (typeof v === 'boolean' ? v : undefined),
+  allowWeakPasswordStorage: (v) => (typeof v === 'boolean' ? v : undefined)
 };
 
 function mergeSettings(target, patch) {

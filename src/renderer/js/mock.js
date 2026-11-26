@@ -58,7 +58,10 @@
     askWhereToSave: false,
     doNotTrack: false,
     blockThirdPartyCookies: false,
-    searchSuggestions: true
+    searchSuggestions: true,
+    offerToSavePasswords: true,
+    offerToFillPasswords: true,
+    allowWeakPasswordStorage: false
   };
 
   var now = Date.now();
@@ -304,6 +307,18 @@
         return ok(profiles.some(function (p) { return p.id === id; }) ? { ok: true } : { ok: false, error: 'not-found' });
       },
       onChange: function (cb) { return bus.on('profiles', cb); }
+    },
+    /* three saved logins live in main; this document only ever sees sites and usernames */
+    passwords: {
+      resolveOffer: function (offerId, action, edits) { window.nimbus.__lastOffer = { offerId: offerId, action: action, edits: edits }; return ok({ ok: true }); },
+      fill: function (webContentsId, token, loginId) { window.nimbus.__lastFill = { webContentsId: webContentsId, token: token, loginId: loginId }; return ok({ ok: true }); },
+      setPickerArmed: function () { return ok(); },
+      dismissPicker: function () { return ok(); },
+      tabHidden: function () { return ok(); },
+      onOffer: function (cb) { return bus.on('password-offer', cb); },
+      onOfferEnded: function (cb) { return bus.on('password-offer-ended', cb); },
+      onFillOffer: function (cb) { return bus.on('password-fill-offer', cb); },
+      onFillEnded: function (cb) { return bus.on('password-fill-ended', cb); }
     },
     permissions: {
       onRequest: function (cb) { return bus.on('permission', cb); },

@@ -10,7 +10,7 @@
  *   'page:<host>'  – only that internal page (e.g. 'page:profiles');
  *   'picker'       – the stand-alone Profiles window;
  *   'web'          – a top-level http(s) document inside one of our tabs
- *                    (no channel accepts it yet).
+ *                    (only the four send-only password channels, F3.5).
  * Anything else is rejected.
  *
  * The profile of a request is always the profile of the sender's window;
@@ -51,6 +51,9 @@ const BOTH = ['chrome', 'page'];
 const PROFILES_ANY = ['chrome', 'page:profiles', 'picker'];
 const PROFILES_MANAGE = ['page:profiles', 'picker'];
 const PROFILES_PAGE_PREFIX = 'nimbus://profiles/';
+const PASSWORDS_PAGE = ['page:passwords'];
+const PASSWORDS_PAGE_PREFIX = 'nimbus://passwords/';
+const HTTP_ORIGIN = /^https?:\/\/[^/\s]+$/;
 
 function create(ctx) {
   /**
@@ -128,6 +131,30 @@ function create(ctx) {
         value = null;
       }
       event.returnValue = value;
+    });
+  }
+
+  /**
+   * A send-only channel for web pages (the password capture and fill-offer
+   * messages). The sender must be the top frame of an http(s) document in one
+   * of our tabs; `fn` gets the origin of that frame as the main process sees
+   * it, never one from the payload. A bad message is dropped silently and can
+   * never throw.
+   */
+  function listenWeb(channel, fn) {
+    ipcMain.on('nimbus:' + channel, (event, payload) => {
+      try {
+        const caller = identify(event);
+        if (!allowed(caller, ['web'])) return;
+        const frame = event.senderFrame;
+        if (!frame || frame !== caller.sender.mainFrame) return;
+        const origin = frame.origin;
+        if (typeof origin !== 'string' || !HTTP_ORIGIN.test(origin)) return;
+        const pendingWork = fn(caller, origin, payload);
+        if (pendingWork && typeof pendingWork.catch === 'function') pendingWork.catch(() => {});
+      } catch (err) {
+        // Untrusted input: nothing to report, nothing to log.
+      }
     });
   }
 
@@ -225,6 +252,17 @@ function create(ctx) {
     store.history.on('change', throttle(() => {
       if (!runtime.dead) broadcastProfile(id, 'nimbus:history:changed');
     }, HISTORY_THROTTLE_MS));
+    // The vault's changes go to the Passwords pages of the profile only.
+    if (runtime.vault) {
+      runtime.vault.on('change', () => {
+        if (runtime.dead) return;
+        for (const guest of internalGuests()) {
+          if (guest.record.profileId !== id) continue;
+          if (guest.url.slice(0, PASSWORDS_PAGE_PREFIX.length).toLowerCase() !== PASSWORDS_PAGE_PREFIX) continue;
+          sendTo(guest.wc, 'nimbus:passwords:changed');
+        }
+      });
+    }
   }
 
   /** The runtime (store, session) of the caller's profile. */
@@ -269,7 +307,8 @@ function create(ctx) {
         isPrivate: caller.record.isPrivate,
         platform: process.platform,
         profile: profileOf(caller),
-        picker: false
+        picker: false,
+        passwordStorage: ctx.passwords.storageInfo(runtimeOf(caller))
       };
     });
 
@@ -306,7 +345,15 @@ function create(ctx) {
 
     /* ---- settings ----------------------------------------------------- */
     handle('settings:get', BOTH, (caller) => storeOf(caller).settings.get());
-    handle('settings:set', BOTH, (caller, patch) => storeOf(caller).settings.set(patch));
+    handle('settings:set', BOTH, (caller, patch) => {
+      // Storing passwords without real encryption is switched on only by the
+      // opt-in dialog of the Passwords page (passwords:optIn).
+      if (patch && typeof patch === 'object' && patch.allowWeakPasswordStorage === true) {
+        patch = Object.assign({}, patch);
+        delete patch.allowWeakPasswordStorage;
+      }
+      return storeOf(caller).settings.set(patch);
+    });
 
     /* ---- bookmarks ---------------------------------------------------- */
     handle('bookmarks:list', BOTH, (caller) => storeOf(caller).bookmarks.list());
@@ -356,6 +403,7 @@ function create(ctx) {
       const ses = runtime.session();
       if (opts.history) runtime.store.history.clear({ since });
       if (opts.downloads) ctx.downloads.clearSince(runtime, since);
+      if (opts.passwords === true) await ctx.passwords.clearSince(runtime, since);
       if (opts.cookies) {
         await ses.clearStorageData().catch(() => {});
         await ses.clearAuthCache().catch(() => {});
@@ -413,6 +461,46 @@ function create(ctx) {
       storeOf(caller).shortcuts.save(list);
     });
     installProfiles();
+    installPasswords();
+  }
+
+  /* ---- passwords (F3.13) ---------------------------------------------- */
+  function installPasswords() {
+    const pw = ctx.passwords;
+    // Web pages: send-only, untrusted, validated again in passwords.js.
+    listenWeb('passwords:capture', (caller, origin, payload) => pw.onCapture(caller, origin, payload));
+    listenWeb('passwords:captureConfirmed', (caller, origin) => pw.onCaptureConfirmed(caller, origin));
+    listenWeb('passwords:fieldFocus', (caller, origin, payload) => pw.onFieldFocus(caller, origin, payload));
+    listenWeb('passwords:fieldBlur', (caller, origin, payload) => pw.onFieldBlur(caller, origin, payload));
+
+    // Browser UI: site names and usernames only, never a password.
+    handle('passwords:resolveOffer', CHROME, (caller, offerId, action, edits) => pw.resolveOffer(caller, offerId, action, edits));
+    handle('passwords:fill', CHROME, (caller, webContentsId, token, loginId) => pw.fill(caller, webContentsId, token, loginId));
+    handle('passwords:setPickerArmed', CHROME, (caller, webContentsId, armed) => {
+      pw.setPickerArmed(caller, webContentsId, armed);
+    });
+    handle('passwords:dismissPicker', CHROME, (caller, webContentsId) => {
+      pw.dismissPicker(caller, webContentsId);
+    });
+    handle('passwords:tabHidden', CHROME, (caller, webContentsId) => {
+      pw.tabHidden(caller, webContentsId);
+    });
+
+    // nimbus://passwords/ only (the status also for Settings).
+    handle('passwords:status', ['page:settings', 'page:passwords'], (caller) => pw.status(caller));
+    handle('passwords:list', PASSWORDS_PAGE, (caller) => pw.list(caller));
+    handle('passwords:reveal', PASSWORDS_PAGE, (caller, id) => pw.reveal(caller, id));
+    handle('passwords:copy', PASSWORDS_PAGE, (caller, id) => pw.copy(caller, id));
+    handle('passwords:copyText', PASSWORDS_PAGE, (caller, text) => pw.copyText(caller, text));
+    handle('passwords:add', PASSWORDS_PAGE, (caller, input) => pw.add(caller, input));
+    handle('passwords:update', PASSWORDS_PAGE, (caller, id, patch) => pw.update(caller, id, patch));
+    handle('passwords:remove', PASSWORDS_PAGE, (caller, id) => pw.remove(caller, id));
+    handle('passwords:restore', PASSWORDS_PAGE, (caller, undoToken) => pw.restore(caller, undoToken));
+    handle('passwords:removeNever', PASSWORDS_PAGE, (caller, origin) => pw.removeNever(caller, origin));
+    handle('passwords:optIn', PASSWORDS_PAGE, (caller) => pw.optIn(caller));
+    handle('passwords:importCsv', PASSWORDS_PAGE, (caller) => pw.importCsv(caller));
+    handle('passwords:exportCsv', PASSWORDS_PAGE, (caller) => pw.exportCsv(caller));
+    handle('passwords:showExported', PASSWORDS_PAGE, (caller, file) => pw.showExported(caller, file));
   }
 
   /* ---- profiles (F1.10, F2.6) ----------------------------------------- */
