@@ -86,6 +86,7 @@ function start() {
   ctx.appMenu = require('./app-menu').create(ctx);
   ctx.guests = require('./guests').create(ctx);
   ctx.suggest = require('./suggest').create(ctx);
+  ctx.favicons = require('./favicons').create(ctx);
   ctx.windows = require('./windows').create(ctx);
   ctx.picker = require('./picker').create(ctx);
   ctx.clone = require('./profile-clone').create(ctx);

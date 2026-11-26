@@ -129,6 +129,11 @@ if (location.protocol === 'file:' && isTopFrame()) {
       clear: invoke('data:clear')
     },
 
+    // An icon address in, a data: URL (or '') out: main does the fetching.
+    favicons: {
+      resolve: invoke('favicons:resolve')
+    },
+
     menu: {
       popup: invoke('menu:popup')
     },

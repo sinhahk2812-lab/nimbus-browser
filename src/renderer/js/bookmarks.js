@@ -84,7 +84,7 @@
         openBookmarkBubble(existing, 'edit', starAnchor, 'right', star);
         return;
       }
-      return U.safe(api.add({ url: url, title: T.titleOf(tab), favicon: tab.favicon || '', parentId: parentId || lastFolder })).then(function (node) {
+      return U.safe(api.add({ url: url, title: T.titleOf(tab), favicon: tab.faviconFailed ? '' : tab.favicon || '', parentId: parentId || lastFolder })).then(function (node) {
         if (!node) return;
         lastFolder = node.parentId || lastFolder;
         if (!byId[node.id]) {

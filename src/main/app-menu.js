@@ -80,6 +80,11 @@ function create(ctx) {
     if (record && !record.win.isDestroyed()) record.win.close();
   }
 
+  function minimizeWindow(baseWindow) {
+    const record = targetRecord(baseWindow);
+    if (record && !record.win.isDestroyed()) record.win.minimize();
+  }
+
   function buildTemplate(settings) {
     const template = [];
 
@@ -202,7 +207,8 @@ function create(ctx) {
       { type: 'separator' },
       command('Duplicate tab', 'duplicate-tab'),
       command('Pin tab', 'pin-tab'),
-      command('Mute tab', 'mute-tab', isMac ? undefined : 'Ctrl+M'),
+      // Control+M on every platform: on macOS Cmd+M stays the system's "minimise".
+      command('Mute tab', 'mute-tab', 'Ctrl+M'),
       { type: 'separator' }
     ];
     for (let n = 1; n <= 8; n += 1) tabMenu.push(command('Tab ' + n, 'select-tab', 'CmdOrCtrl+' + n, n));
@@ -210,7 +216,12 @@ function create(ctx) {
     template.push({ label: 'Tab', submenu: tabMenu });
 
     const windowMenu = [
-      { role: 'minimize', label: 'Minimise' },
+      // The minimize role brings its own accelerator, CmdOrCtrl+M, which on
+      // Windows and Linux would take Ctrl+M away from "Mute tab". Only macOS
+      // has that shortcut, so elsewhere the item is a plain one without a key.
+      isMac
+        ? { role: 'minimize', label: 'Minimise' }
+        : { label: 'Minimise', click: (item, win) => minimizeWindow(win) },
       command('Downloads', 'open-downloads', isMac ? 'Cmd+Shift+J' : 'Ctrl+J'),
       command('Passwords', 'open-passwords')
     ];

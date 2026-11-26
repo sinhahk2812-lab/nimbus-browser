@@ -19,6 +19,7 @@ const {
 } = require('./lib');
 const profileSteps = require('./profiles.e2e');
 const passwordSteps = require('./passwords.e2e');
+const regressionSteps = require('./regressions.e2e');
 
 const results = [];
 const problems = [];
@@ -247,7 +248,8 @@ async function main() {
       if (!img || !img.complete || !img.naturalWidth) return null;
       return { src: img.src, width: img.naturalWidth, label: tab.el.getAttribute('aria-label'), selected: tab.el.getAttribute('aria-selected'), shown: tab.el.querySelector('.tab-title').textContent };
     }), 'the favicon image in the tab strip');
-    assertEqual(strip.src, base + '/favicon.png', 'favicon <img> source');
+    // The browser UI shows icons from data: URLs that main fetched; tab.favicon keeps the address (checked above).
+    assertEqual(strip.src.slice(0, 22), 'data:image/png;base64,', 'favicon <img> source');
     assertEqual(strip.shown, 'Nimbus Test Home', 'title in the tab strip');
     assertEqual(strip.selected, 'true', 'the tab is selected');
     const bar = await ui.evaluate(() => ({
@@ -1418,6 +1420,11 @@ async function main() {
    * 19. Password manager (test/passwords.e2e.js)
    * ==================================================================== */
   await passwordSteps.run({ step, launch, makeDriver, problems, scratchDirs });
+
+  /* ======================================================================
+   * 19b. Real key presses, drag cancelling, sites without a favicon (test/regressions.e2e.js)
+   * ==================================================================== */
+  await regressionSteps.run({ step, launch, makeDriver, problems, scratchDirs });
 
   await server.close();
   if (lateServer) await lateServer.close();

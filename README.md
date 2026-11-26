@@ -93,7 +93,7 @@ Shortcuts work wherever the focus is, including inside a web page.
 | View page source | Ctrl+U | ⌥⌘U |
 | Developer tools | F12, Ctrl+Shift+I | ⌥⌘I |
 | Full screen | F11 | ⌃⌘F |
-| Mute tab | Ctrl+M | (Tab menu) |
+| Mute tab | Ctrl+M | ⌃M (⌘M minimises the window) |
 | Move between toolbar, tabs, bookmarks bar and page | F6 / Shift+F6 | F6 / ⇧F6 |
 
 In the address bar: Enter opens the selected suggestion, Alt+Enter opens it in
@@ -329,6 +329,7 @@ src/
     context-menu.js  native context menus
     app-menu.js      application menu and keyboard shortcuts
     suggest.js       search suggestions
+    favicons.js      site icons for the browser UI, fetched through the tab's session
     urls.js          URL helpers
     preload.js       preload of the browser UI (window.nimbus)
     page-preload.js  preload of tabs (window.nimbusPage on nimbus:// pages only;
@@ -352,7 +353,12 @@ on the settings page, private windows, the error page, session restore, and
 between profiles, the Profiles page and cloning, and (in
 `test/passwords.e2e.js`) the password manager against two sign-in sites the
 test starts itself: saving, updating, filling, the origin rules, the Passwords
-page, import and export, and the three protection levels. Any
+page, import and export, and the three protection levels, and (in
+`test/regressions.e2e.js`) a site without a favicon, cancelling a tab or
+bookmark drag with Esc, and Ctrl+M pressed as a real key. That last check sends
+the key through X11 (`test/xinput.py`: `python3` with libX11 and libXtst); where
+that is not possible (other systems, no `python3`) it prints a `SKIP` line
+instead of a result. Any
 console error or uncaught exception in the main process, the browser UI or a
 built-in page fails the run.
 

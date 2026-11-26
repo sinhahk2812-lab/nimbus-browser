@@ -395,6 +395,11 @@ function create(ctx) {
       return ctx.suggest.search(runtimeOf(caller), query);
     });
 
+    /* ---- favicons (browser UI only) ------------------------------------ */
+    // Fetched by main through the window's own tab session; the answer is a
+    // data: URL, or '' when the address holds no usable image.
+    handle('favicons:resolve', CHROME, (caller, url) => ctx.favicons.resolve(caller.record.session, url));
+
     /* ---- clear browsing data ------------------------------------------ */
     handle('data:clear', BOTH, async (caller, options) => {
       const opts = options && typeof options === 'object' ? options : {};
@@ -413,6 +418,7 @@ function create(ctx) {
         await ses.clearCache().catch(() => {});
         await ses.clearCodeCaches({}).catch(() => {});
         await ses.clearHostResolverCache().catch(() => {});
+        ctx.favicons.forget(ses);
         // Favicons shown by the browser UI of every profile live here.
         await session.defaultSession.clearCache().catch(() => {});
       }

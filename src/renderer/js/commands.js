@@ -103,6 +103,8 @@
     T.openUrl('view-source:' + tab.url, 'new-fg');
   }
   function escapeFromPage() {
+    /* a tab or bookmark being dragged goes back to where it was, and nothing else happens */
+    if (U.cancelDrag()) return;
     /* the saved-logins list goes first, and only it */
     if (NB.passwords.closeList()) return;
     if (NB.pop.current) {

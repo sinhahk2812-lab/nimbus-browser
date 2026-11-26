@@ -108,12 +108,19 @@
       var img = document.createElement('img');
       img.alt = '';
       img.draggable = false;
-      img.addEventListener('error', function () {
+      var failed = function () {
+        if (tab.iconKey !== key) return;
         tab.faviconFailed = true;
         renderIcon(tab);
-      });
-      img.src = tab.favicon;
+      };
+      img.addEventListener('error', failed);
       box.appendChild(img);
+      /* never the site's address itself: see U.faviconSource */
+      U.faviconSource(tab.favicon, function (usable) {
+        if (tab.iconKey !== key) return;
+        if (usable) img.src = usable;
+        else failed();
+      });
     } else {
       var name = key.split(':')[1];
       box.dataset.kind = key.indexOf('brand:') === 0 ? 'brand' : name === 'alert' ? 'alert' : 'glyph';

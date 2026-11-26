@@ -242,7 +242,14 @@ function create(ctx) {
       const owner = host();
       if (!owner || owner.isPrivate || !Array.isArray(favicons) || !favicons.length) return;
       const history = historyOf(owner);
-      if (history) history.setFavicon(wc.getURL(), favicons[0]);
+      if (!history) return;
+      // Pages name icons that do not exist (Chromium guesses /favicon.ico when
+      // a page names none): only an address that really holds an image is kept.
+      const pageUrl = wc.getURL();
+      const icon = favicons[0];
+      ctx.favicons.resolve(owner.session, icon).then((data) => {
+        if (data && !wc.isDestroyed() && wc.getURL() === pageUrl) history.setFavicon(pageUrl, icon);
+      });
     });
 
     wc.on('context-menu', (event, params) => ctx.contextMenu.showForGuest(wc, params));

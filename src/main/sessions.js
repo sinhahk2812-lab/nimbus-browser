@@ -168,6 +168,7 @@ function create(ctx) {
 
   /** Throw away everything a private session accumulated. */
   function discard(ses) {
+    ctx.favicons.forget(ses);
     Promise.resolve()
       .then(() => ses.closeAllConnections())
       .then(() => ses.clearStorageData())

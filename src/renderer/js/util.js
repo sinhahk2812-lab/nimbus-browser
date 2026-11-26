@@ -68,6 +68,51 @@
     });
   };
 
+  /* ---------- favicon sources ----------
+   * A site's icon address may not exist (Chromium guesses /favicon.ico for a page that names
+   * none), and an <img> pointed at it would log a failed request in this document. So the
+   * browser UI never loads a remote icon itself: main fetches it through the window's own tab
+   * session and answers with a data: URL, or '' when there is no usable image.
+   * U.faviconSource(src, done) calls done(usableSrc or '') — at once when the answer is known. */
+  var faviconData = {};
+  var faviconKeys = [];
+  var faviconWaiting = {};
+  U.faviconSource = function (src, done) {
+    if (!src || !/^https?:/i.test(src)) {
+      done(src || '');
+      return;
+    }
+    var api = NB.api && NB.api.favicons;
+    if (!api) {
+      /* standalone preview (mock.js): there is no main process to ask */
+      done(src);
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(faviconData, src)) {
+      done(faviconData[src]);
+      return;
+    }
+    if (faviconWaiting[src]) {
+      faviconWaiting[src].push(done);
+      return;
+    }
+    faviconWaiting[src] = [done];
+    U.safe(api.resolve(src)).then(function (data) {
+      var value = typeof data === 'string' && /^data:image\//i.test(data) ? data : '';
+      var waiting = faviconWaiting[src];
+      delete faviconWaiting[src];
+      if (value) {
+        /* misses are not kept here: main remembers them for a while and then looks again */
+        faviconData[src] = value;
+        faviconKeys.push(src);
+        if (faviconKeys.length > 200) delete faviconData[faviconKeys.shift()];
+      }
+      waiting.forEach(function (cb) {
+        cb(value);
+      });
+    });
+  };
+
   /* A 16px favicon with a glyph fallback when missing or broken. */
   U.favicon = function (src, fallback, size) {
     var box = U.el('span', { class: 'favicon' });
@@ -83,8 +128,11 @@
       img.height = px;
       img.draggable = false;
       img.addEventListener('error', useFallback);
-      img.src = src;
       box.appendChild(img);
+      U.faviconSource(src, function (usable) {
+        if (usable) img.src = usable;
+        else useFallback();
+      });
     } else {
       useFallback();
     }
@@ -347,7 +395,7 @@
     'view-source': ['Ctrl+U', 'Cmd+Alt+U'],
     'devtools': ['F12', 'Cmd+Alt+I'],
     'fullscreen': ['F11', 'Ctrl+Cmd+F'],
-    'mute-tab': ['Ctrl+M', ''],
+    'mute-tab': ['Ctrl+M', 'Ctrl+M'],
     'profile-menu': ['Ctrl+Shift+M', 'Cmd+Shift+M']
   };
   var MAC_SYMBOL = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Cmd: '⌘' };
@@ -422,7 +470,17 @@
   /* ---------- pointer drag-reorder (6.6), shared by tabs and bookmark chips ----------
    * options: container, selector, scroller (optional), ignore (selector for inner controls),
    *          onDown(item, ev), onStart(item), onEnd(), onCommit(item, fromIndex, toIndex)
-   * Returns { wasDragged() } so click handlers can ignore the click that ends a drag. */
+   * Returns { wasDragged() } so click handlers can ignore the click that ends a drag.
+   *
+   * Escape cancels a drag. Pressing a tab activates it, which moves keyboard focus into its
+   * page, so the key usually never reaches this document: main reports an Escape pressed in a
+   * page as the 'escape' command, and that calls U.cancelDrag(). */
+  var dragCancellers = [];
+  U.cancelDrag = function () {
+    return dragCancellers.reduce(function (any, cancel) {
+      return cancel() || any;
+    }, false);
+  };
   U.dragReorder = function (options) {
     var container = options.container;
     var drag = null;
@@ -593,6 +651,11 @@
     });
     container.addEventListener('pointercancel', function (ev) {
       if (drag && ev.pointerId === drag.pointerId) finish(false);
+    });
+    dragCancellers.push(function () {
+      if (!drag || !drag.active || drag.settling) return false;
+      finish(false);
+      return true;
     });
 
     return {
