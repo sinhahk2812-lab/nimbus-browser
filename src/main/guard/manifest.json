@@ -1,0 +1,8 @@
+{
+  "manifest_version": 2,
+  "name": "Nimbus request guard",
+  "version": "1.0.0",
+  "description": "Part of Nimbus: blocks third-party cookies and sends Do Not Track for the pages of a profile.",
+  "background": { "scripts": ["module.js", "urls.js", "background.js"], "persistent": true },
+  "permissions": ["webRequest", "webRequestBlocking", "<all_urls>"]
+}

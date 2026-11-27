@@ -27,12 +27,13 @@
   ];
   var PARTLY = [
     'chrome.tabs: query, get, update, reload and sendMessage work, but extensions can’t open or close tabs, and nearly every tab — the popup included — is reported as the active one, so “the current tab” is often the wrong tab',
-    'Toolbar buttons: only the popup. Badges and buttons without a popup don’t show'
+    'Toolbar buttons: only the popup. Badges and buttons without a popup don’t show',
+    'Seeing and blocking network requests (chrome.webRequest): Manifest V2 extensions can do both, so Manifest V2 ad and tracker blockers block — but not while “Send a ‘Do Not Track’ request” is on in Settings. Manifest V3 extensions can watch requests but not block them; Chromium allows blocking only for Manifest V2'
   ];
   var BROKEN = [
     'Installing from the Chrome Web Store, and automatic updates',
     'Private windows',
-    'Seeing or blocking network requests (chrome.webRequest and declarativeNetRequest), so ad and tracker blockers don’t block',
+    'Request-blocking rules (declarativeNetRequest), so Manifest V3 ad and tracker blockers don’t block',
     'Keyboard shortcuts (chrome.commands)',
     'Right-click menu items (chrome.contextMenus)',
     'Notifications',

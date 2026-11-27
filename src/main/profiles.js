@@ -407,8 +407,10 @@ function create(ctx) {
         if (!ses) {
           ses = session.fromPartition(partition);
           ctx.sessions.setup(ses, { isPrivate: false, partition, profileId: id });
-          // The profile's extensions load before its first window does (F4.7).
-          rt.ready = ctx.extensions.start(rt);
+          // The session's request filtering is in place before anything loads
+          // in it; then the profile's extensions load, before its first window
+          // does (F4.7).
+          rt.ready = ctx.sessions.whenReady(ses).then(() => ctx.extensions.start(rt));
         }
         return ses;
       },
@@ -737,6 +739,7 @@ function create(ctx) {
       } else {
         // Chromium still holds the directory: empty it now, remove it at the next start.
         const ses = rt.session();
+        ctx.sessions.retire(ses);
         await ses.closeAllConnections().catch(() => {});
         await ses.clearStorageData().catch(() => {});
         await ses.clearCache().catch(() => {});

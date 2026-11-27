@@ -309,7 +309,21 @@ const UNSUPPORTED_PERMISSIONS = [
   'contentSettings', 'fontSettings', 'search', 'readingList', 'gcm'
 ];
 const NO_CONTEXT_MENUS = 'It can’t add items to right-click menus.';
+// chrome.webRequest works unless Nimbus has to filter the profile's requests
+// with Electron's webRequest (sessions.js): Electron then never calls an
+// extension's listeners.
 const NO_WEB_REQUEST = 'It can’t see or block network requests in Nimbus.';
+const NO_WEB_REQUEST_DNT = 'It can’t see or block network requests while “Send a ‘Do Not Track’ request” is on in Settings.';
+const NO_WEB_REQUEST_RESTART = 'It can see network requests again after you restart Nimbus (“Send a ‘Do Not Track’ request” was on).';
+// Chromium itself: only Manifest V2 extensions may block with webRequest.
+const NO_BLOCKING_MV3 = 'It can see network requests but can’t block them: Chromium allows that only for Manifest V2 extensions.';
+
+/** The sentence for what sessions.extensionRequests() reports, or '' when extensions see requests. */
+function webRequestSentence(state) {
+  if (!state || state.visible) return '';
+  if (state.reason === 'dnt') return state.doNotTrack ? NO_WEB_REQUEST_DNT : NO_WEB_REQUEST_RESTART;
+  return NO_WEB_REQUEST;
+}
 const NO_DNR = 'Its request-blocking rules aren’t applied.';
 
 function unsupportedSentence(permission) {
@@ -322,8 +336,13 @@ function popupOf(manifest) {
   return action && typeof action === 'object' && typeof action.default_popup === 'string' ? action.default_popup : null;
 }
 
-/** Warnings that follow from the manifest alone (F4.8, second list). `covered`: sentences already shown. */
-function staticWarnings(manifest, covered) {
+/**
+ * Warnings that follow from the manifest alone (F4.8, second list). `covered`:
+ * sentences already shown. `noWebRequest`: the sentence to show when the
+ * extension wants chrome.webRequest and the profile's extensions do not get
+ * it at the moment (webRequestSentence), otherwise empty.
+ */
+function staticWarnings(manifest, covered, noWebRequest) {
   const out = [];
   const permissions = stringList(manifest.permissions);
   const has = (name) => permissions.indexOf(name) !== -1;
@@ -337,10 +356,10 @@ function staticWarnings(manifest, covered) {
   if (manifest.side_panel) add('Side panels aren’t available.');
   if (has('contextMenus')) add(NO_CONTEXT_MENUS);
   if (has('nativeMessaging')) add('It can’t talk to other programs.');
-  // Nimbus filters requests itself (its own pages, Do Not Track, third-party
-  // cookies) through Electron's webRequest, and Electron then never calls an
-  // extension's chrome.webRequest listeners.
-  if (has('webRequest') || has('webRequestBlocking')) add(NO_WEB_REQUEST);
+  if (has('webRequest') || has('webRequestBlocking')) {
+    if (noWebRequest) add(noWebRequest);
+    else if (has('webRequestBlocking') && Number(manifest.manifest_version) >= 3) add(NO_BLOCKING_MV3);
+  }
   if (manifest.declarative_net_request || permissions.some((name) => /^declarativeNetRequest/.test(name))) add(NO_DNR);
   for (const permission of UNSUPPORTED_PERMISSIONS) {
     if (has(permission)) add(unsupportedSentence(permission));
@@ -353,7 +372,8 @@ function electronWarningSentences(lines) {
   const out = [];
   for (const line of lines || []) {
     const match = /^Permission '([^']*)' is unknown( or URL pattern is malformed)?\.?$/.exec(line);
-    const sentence = match ? unsupportedSentence(match[1]) : cap(line, CAP_MESSAGE);
+    let sentence = match ? unsupportedSentence(match[1]) : cap(line, CAP_MESSAGE);
+    if (/^'webRequestBlocking' requires manifest version of 2 or lower\.?$/.test(line)) sentence = NO_BLOCKING_MV3;
     if (sentence && out.indexOf(sentence) === -1) out.push(sentence);
   }
   return out.slice(0, 20);
@@ -538,9 +558,17 @@ function create(ctx) {
 
   /* ---- views ---------------------------------------------------------- */
 
-  function warningsFor(state, meta) {
-    const fromElectron = electronWarningSentences(state.lines);
-    return fromElectron.concat(meta ? staticWarnings(meta.manifest, fromElectron) : []);
+  /** Why the profile's extensions get no chrome.webRequest events right now ('' when they do). */
+  function noWebRequest(runtime) {
+    if (!runtime.hasSession() || !ctx.sessions) return '';
+    return webRequestSentence(ctx.sessions.extensionRequests(runtime.session()));
+  }
+
+  function warningsFor(runtime, state, meta) {
+    const unseen = noWebRequest(runtime);
+    // "Can see but not block" would contradict "can't see" on the same card.
+    const fromElectron = electronWarningSentences(state.lines).filter((sentence) => !(unseen && sentence === NO_BLOCKING_MV3));
+    return fromElectron.concat(meta ? staticWarnings(meta.manifest, fromElectron, unseen) : []);
   }
 
   function pageInfo(runtime, item) {
@@ -559,7 +587,7 @@ function create(ctx) {
       pinned: item.pinned,
       status: !item.enabled ? 'disabled' : state.pending ? 'loading' : state.status,
       error: item.enabled && state.status === 'error' && !state.pending ? state.error : null,
-      warnings: warningsFor(state, meta),
+      warnings: warningsFor(runtime, state, meta),
       access: meta ? meta.access : [],
       icon: meta ? meta.icon : null,
       hasPopup: !!(meta && meta.popup),
@@ -813,7 +841,7 @@ function create(ctx) {
     return runtime;
   }
 
-  function summaryOf(dir, manifest, source, existing) {
+  function summaryOf(runtime, dir, manifest, source, existing) {
     const info = describe(dir, manifest);
     return {
       name: info.name,
@@ -821,7 +849,7 @@ function create(ctx) {
       description: info.description,
       icon: info.icon,
       access: info.access,
-      warnings: staticWarnings(manifest, []),
+      warnings: staticWarnings(manifest, [], noWebRequest(runtime)),
       source,
       replaces: existing ? { name: existing.name, version: existing.version } : null
     };
@@ -893,7 +921,7 @@ function create(ctx) {
     entry.timer = setTimeout(() => dropToken(token), TOKEN_TTL_MS);
     if (typeof entry.timer.unref === 'function') entry.timer.unref();
     tokens.set(token, entry);
-    return { ok: true, token, summary: summaryOf(entry.dir, entry.manifest, entry.source, existing) };
+    return { ok: true, token, summary: summaryOf(runtime, entry.dir, entry.manifest, entry.source, existing) };
   }
 
   /** The pending install a token stands for, if it belongs to this caller. Single use. */
@@ -1192,9 +1220,15 @@ function create(ctx) {
     }
   }
 
+  /** Something the cards show changed outside this module (whether extensions see requests). */
+  function refresh(runtime) {
+    if (runtime && !runtime.dead && runtime.extensions) emit(runtime);
+  }
+
   return {
     attach,
     start,
+    refresh,
     loadAll,
     unloadAll,
     forget,
@@ -1223,6 +1257,7 @@ module.exports = {
   stripLineComments,
   accessSentences,
   staticWarnings,
+  webRequestSentence,
   electronWarningSentences,
   describe,
   idFromPath,

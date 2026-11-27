@@ -136,15 +136,130 @@ function escapeHtml(text) {
   return String(text).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 }
 
+/* ------------------------------------------------- privacy protections */
+
+/**
+ * Routes that show what Nimbus's own request protections do. Both test sites
+ * serve them. The top page is opened on 127.0.0.1 and embeds a pixel from
+ * "localhost" (same server, another site), plus resources of nimbus:// pages.
+ * Returns true when the request was one of them; `log` gets
+ * { host, path, n, cookie, dnt, gpc } for each.
+ */
+function privacyRoutes(req, res, log) {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  if (url.pathname.indexOf('/privacy/') !== 0) return false;
+  const hostHeader = String(req.headers.host || '');
+  const port = hostHeader.split(':')[1] || '80';
+  const n = (url.searchParams.get('n') || '0').replace(/[^a-z0-9]/gi, '');
+  log.push({ host: hostHeader.split(':')[0], path: url.pathname, n, cookie: req.headers.cookie || '', dnt: req.headers.dnt || '', gpc: req.headers['sec-gpc'] || '' });
+  const html = (title, body, headers) => {
+    res.writeHead(200, Object.assign({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }, headers || {}));
+    res.end('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + title + '</title><link rel="icon" href="data:,"></head><body>' + body + '</body></html>');
+  };
+  // Cookies a browser would send to another site: SameSite=None (Secure is accepted on localhost).
+  const crossSite = '; Path=/; Max-Age=3600; SameSite=None; Secure';
+  if (url.pathname === '/privacy/seed') {
+    html('Privacy seed', '<h1>Seeded</h1>', { 'Set-Cookie': 'nimbus_tp=seed' + crossSite });
+  } else if (url.pathname === '/privacy/echo') {
+    html('Privacy echo', '<h1>Echo</h1><p id="cookie">' + escapeHtml(req.headers.cookie || '') + '</p>');
+  } else if (url.pathname === '/privacy/pixel.png') {
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'Set-Cookie': 'nimbus_px_' + n + '=1' + crossSite });
+    res.end(FAVICON);
+  } else if (url.pathname === '/privacy/top') {
+    html('Privacy top',
+      '<h1>Privacy top</h1><img id="px" alt="" src="http://localhost:' + port + '/privacy/pixel.png?n=' + n + '">' +
+      '<iframe id="inner" title="inner" src="nimbus://newtab/"></iframe>' +
+      '<script>(function () { var data = document.documentElement.dataset; var left = 4;' +
+      'function done(key, value) { data[key] = value; left -= 1; if (!left) data.privacyDone = "1"; }' +
+      'var px = document.getElementById("px"); function pixel() { done("privacyPixel", px.naturalWidth ? "loaded" : "failed"); }' +
+      'if (px.complete) pixel(); else { px.onload = pixel; px.onerror = pixel; }' +
+      'var script = document.createElement("script"); script.onload = function () { done("privacyScript", "loaded"); };' +
+      'script.onerror = function () { done("privacyScript", "blocked"); }; script.src = "nimbus://shared/icons.js"; document.head.appendChild(script);' +
+      'var link = document.createElement("link"); link.rel = "stylesheet"; link.onload = function () { done("privacyStyle", "loaded"); };' +
+      'link.onerror = function () { done("privacyStyle", "blocked"); }; link.href = "nimbus://shared/tokens.css"; document.head.appendChild(link);' +
+      'var quiet = document.createElement("script"); quiet.referrerPolicy = "no-referrer"; quiet.onload = function () { done("privacyQuiet", "loaded"); };' +
+      'quiet.onerror = function () { done("privacyQuiet", "blocked"); }; quiet.src = "nimbus://shared/icons.js?quiet=1"; document.head.appendChild(quiet); })();</script>');
+  } else {
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('not found');
+  }
+  return true;
+}
+
+/**
+ * Check Nimbus's own request protections in one window, with real requests:
+ * third-party cookies (both directions), the Do Not Track and Sec-GPC
+ * headers, and that a web page cannot load anything from nimbus:// pages.
+ *
+ *   ui        the window's browser UI page
+ *   go(url)   navigate the window's active tab, resolve its guest page
+ *   port      the test site's port; log: what privacyRoutes recorded
+ *   dnt       false: leave "Do Not Track" off and check that nothing is sent
+ *   problems  console errors the blocked loads cause are taken out again
+ *
+ * The two privacy settings are left off, as they are by default.
+ */
+async function checkPrivacy(options) {
+  const { ui, go, port, log, problems, label } = options;
+  const withDnt = options.dnt !== false;
+  const run = (options.tag || 'p') + Date.now().toString(36);
+  const top = 'http://127.0.0.1:' + port;
+  const other = 'http://localhost:' + port;
+  const set = (patch) => ui.evaluate((value) => window.nimbus.settings.set(value), patch);
+  const entry = (pathname, n) => log.filter((item) => item.path === pathname && item.n === n).pop();
+  const firstProblem = problems.length;
+  const load = async (n) => {
+    const guest = await go(top + '/privacy/top?n=' + n);
+    await waitFor(() => guest.evaluate(() => document.documentElement.dataset.privacyDone === '1'), label + ': the privacy page to finish its loads');
+    return guest;
+  };
+  try {
+    // Off (the default): the cookie of the other site travels, no DNT.
+    await set({ doNotTrack: false, blockThirdPartyCookies: false });
+    await go(other + '/privacy/seed?n=' + run);
+    await load(run + 'a');
+    assertEqual(entry('/privacy/pixel.png', run + 'a').cookie.indexOf('nimbus_tp=seed') !== -1, true, label + ': with the setting off the embedded site gets its cookie (the check can tell the difference)');
+    assertEqual(entry('/privacy/top', run + 'a').dnt + '/' + entry('/privacy/top', run + 'a').gpc + '/' + entry('/privacy/pixel.png', run + 'a').dnt, '//', label + ': with the setting off no DNT or Sec-GPC header is sent');
+    // On.
+    await set(withDnt ? { doNotTrack: true, blockThirdPartyCookies: true } : { blockThirdPartyCookies: true });
+    const guest = await load(run + 'b');
+    const pixel = entry('/privacy/pixel.png', run + 'b');
+    assert(pixel, label + ': the embedded pixel was requested');
+    assertEqual(pixel.host + ' cookie=' + pixel.cookie, 'localhost cookie=', label + ': no cookie is sent to the embedded third-party site');
+    const wanted = withDnt ? '1/1' : '/';
+    assertEqual(entry('/privacy/top', run + 'b').dnt + '/' + entry('/privacy/top', run + 'b').gpc, wanted, label + ': DNT and Sec-GPC on the page request');
+    assertEqual(pixel.dnt + '/' + pixel.gpc, wanted, label + ': DNT and Sec-GPC on the third-party request');
+    const data = await guest.evaluate(() => Object.assign({}, document.documentElement.dataset));
+    assertEqual(data.privacyPixel, 'loaded', label + ': the third-party image itself still loads');
+    assertEqual([data.privacyScript, data.privacyStyle, data.privacyQuiet].join(), 'blocked,blocked,blocked', label + ': a web page cannot load a script or a style sheet from nimbus://, with or without a referrer');
+    assertEqual(JSON.stringify(guest.frames().map((frame) => frame.url()).filter((address) => /^nimbus:/i.test(address))), '[]', label + ': a web page cannot embed a nimbus:// page');
+    // The first-party page of that site still has its own cookie, and the pixel's Set-Cookie was dropped.
+    const echo = await go(other + '/privacy/echo?n=' + run);
+    const cookies = await echo.evaluate(() => document.getElementById('cookie').textContent);
+    assert(cookies.indexOf('nimbus_tp=seed') !== -1, label + ': first-party cookies are untouched', cookies);
+    assert(cookies.indexOf('nimbus_px_' + run + 'a=1') !== -1, label + ': the cookie set while the setting was off is there', cookies);
+    assert(cookies.indexOf('nimbus_px_' + run + 'b=1') === -1, label + ': a third-party Set-Cookie is not stored', cookies);
+    assertEqual(entry('/privacy/echo', run).dnt, withDnt ? '1' : '', label + ': DNT on a first-party page of the other site');
+  } finally {
+    await set(withDnt ? { doNotTrack: false, blockThirdPartyCookies: false } : { blockThirdPartyCookies: false }).catch(() => {});
+    // The loads Nimbus refuses are reported by the page's console; that is the expected outcome here.
+    for (let i = problems.length - 1; i >= firstProblem; i -= 1) {
+      if (/Failed to load resource|nimbus:\/\//.test(problems[i].text) && /privacy\/top/.test(problems[i].where)) problems.splice(i, 1);
+    }
+  }
+}
+
 /**
  * Start the local site. Resolves { base, port, requests, close(), releaseSlow() }.
  * `requests` records every request (path + selected headers).
  */
 async function startServer(port) {
   const requests = [];
+  const privacyLog = [];
   const slowWaiters = [];
   const sockets = new Set();
   const server = http.createServer((req, res) => {
+    if (privacyRoutes(req, res, privacyLog)) return;
     const url = new URL(req.url, 'http://127.0.0.1');
     requests.push({ path: url.pathname, search: url.search, dnt: req.headers.dnt || '', userAgent: req.headers['user-agent'] || '', cookie: req.headers.cookie || '' });
     const send = (status, type, body, headers) => {
@@ -271,6 +386,7 @@ async function startServer(port) {
     base: 'http://127.0.0.1:' + actual,
     port: actual,
     requests,
+    privacyLog,
     releaseSlow() {
       while (slowWaiters.length) slowWaiters.shift()();
     },
@@ -359,7 +475,12 @@ async function launch(options) {
     };
   });
 
-  const ui = await app.firstWindow();
+  // Not app.firstWindow(): the background page of an extension counts as a
+  // window for Playwright, and Nimbus loads one of its own into a profile
+  // before the profile's first browser window (src/main/guard.js).
+  const wanted = options.expect === 'picker' ? /^nimbus:\/\/profiles\/\?picker=1/ : /renderer\/index\.html(\?|#|$)/;
+  const ui = await waitFor(() => app.windows().find((page) => !page.isClosed() && wanted.test(page.url())) || null,
+    'the first ' + (options.expect === 'picker' ? 'Profiles' : 'browser') + ' window', { timeout: 30000 });
   watch(ui);
   await ui.waitForLoadState('domcontentloaded');
   if (options.expect === 'picker') {
@@ -785,6 +906,6 @@ function makeCrx2(zip) {
 }
 
 module.exports = {
-  ROOT, FIND_WORD, FIND_COUNT, sleep, waitFor, assert, assertEqual, tempDir, closedPort, startServer, launch, makeDriver,
+  ROOT, FIND_WORD, FIND_COUNT, sleep, waitFor, assert, assertEqual, tempDir, closedPort, startServer, privacyRoutes, checkPrivacy, launch, makeDriver,
   makeZip, zipEntriesOf, makeCrx3, makeCrx2, extensionIdOf, solidPng
 };

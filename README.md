@@ -129,6 +129,7 @@ Inside it, each profile has its own set of files:
 | `profiles/<id>/extensions/<8 hex>/` | the unpacked copy of each extension installed from a `.zip` or `.crx` file (folders you load stay where they are) |
 | `Partitions/nimbus/` | Chromium's data (cookies, site storage, cache) of the first profile, `default` |
 | `Partitions/nimbus-<id>/` | the same for every other profile |
+| `request-guard/` | Nimbus's own request-filtering extension, written again from the application at every start (see [Extensions and Nimbus's own request filters](#extensions-and-nimbuss-own-request-filters)). Nothing of yours is in it |
 
 Versions before profiles kept the seven JSON files directly in the data folder.
 On the first start they are moved into `profiles/default/` and become the
@@ -330,8 +331,9 @@ running in a tab of a normal window; `npm test` asserts every row.
 | `chrome.tabs.create`, `remove` | no | the functions do not exist; extensions cannot open or close tabs |
 | `chrome.action.setBadgeText` | no | the call succeeds and nothing happens: the text is not kept and no badge is drawn |
 | Toolbar button without a popup (`chrome.action.onClicked`) | no | a listener can be added, but Nimbus shows no button for it, so it is never called |
-| `chrome.webRequest` (also blocking, MV2) | no | listeners can be added but are never called, so nothing is seen or blocked. Nimbus filters requests itself (its own pages, Do Not Track, third-party cookies) with Electron's `webRequest`, and Electron then leaves extensions out |
-| `declarativeNetRequest` static rules | no | the extension loads, the rules are not applied; requests go through. Together with the row above: **ad and tracker blockers do not block** |
+| `chrome.webRequest`, Manifest V2, also blocking (`webRequestBlocking`) | works, unless "Send a Do Not Track request" is on | listeners are called and a blocking listener really cancels the request: the page's request fails and never reaches the server. Nimbus's own protections (third-party cookies, its internal pages) stay in force next to it. **Not while "Send a Do Not Track request" is on** — see [Extensions and Nimbus's own request filters](#extensions-and-nimbuss-own-request-filters); the card then says "It can't see or block network requests while "Send a 'Do Not Track' request" is on in Settings." |
+| `chrome.webRequest`, Manifest V3 | partly | listeners are called (same condition as the row above), but a Manifest V3 extension cannot block: Chromium refuses a `blocking` listener ("webRequestBlocking is only allowed for extensions that are installed using ExtensionInstallForcelist") and the request is served |
+| `declarativeNetRequest` static rules | no | the extension loads, the rules are not applied; requests go through. Together with the row above: **Manifest V3 ad and tracker blockers do not block.** Only Manifest V2 blockers, which block with `chrome.webRequest`, can |
 | `chrome.contextMenus` | no | `chrome.contextMenus` is undefined; no right-click items |
 | `chrome.commands` (keyboard shortcuts) | no | `chrome.commands` is undefined |
 | `chrome.notifications` | no | `chrome.notifications` is undefined |
@@ -344,6 +346,52 @@ and `management` (the namespaces exist; whether they do anything useful was
 not tested), and any real-world extension from the Chrome Web Store.
 
 The same lists are on the Extensions page under "What's supported".
+
+### Extensions and Nimbus's own request filters
+
+Nimbus filters requests itself: it keeps web pages away from its internal
+`nimbus://` pages, and, when you switch them on in Settings → Privacy, removes
+third-party cookies and adds the Do Not Track headers. It used to do all of
+that with Electron's `session.webRequest`, and Electron never calls an
+extension's `chrome.webRequest` listeners in a session where the application
+listens too. So in the session of a profile's normal windows — the only one
+that loads extensions — Nimbus now does it differently:
+
+- **Internal pages.** The `nimbus://` handler itself looks at who is asking
+  (`request.initiatorOrigin`) and answers only internal pages and the browser.
+- **Third-party cookies.** Nimbus loads a small extension of its own, the
+  *request guard* (`src/main/guard/`, copied to `request-guard/` in the data
+  folder), before anything else in the profile. It is a Manifest V2 background
+  page that removes `Cookie` and `Set-Cookie` from third-party requests with a
+  blocking `chrome.webRequest` listener, next to the listeners of your
+  extensions. It is not listed on the Extensions page and cannot be switched
+  off.
+- **Do Not Track.** An extension is never shown the requests that *other
+  extensions* make from their own background pages and workers, so the guard
+  cannot add the header to those. To keep the header on every request, a
+  profile with "Send a Do Not Track request" on is filtered with Electron's
+  `webRequest` as before, and **its extensions then see and block no
+  requests** — ad blockers included. The cards of the extensions concerned say
+  so. Switching the setting on takes effect at once (the profile's extensions
+  are restarted); after switching it off, extensions get requests back the
+  next time Nimbus starts.
+
+The same fallback is used if the request guard cannot start (for instance
+once Chromium drops Manifest V2 altogether): the protections stay, and
+extensions lose `chrome.webRequest`.
+
+Private windows load no extensions and are filtered with Electron's
+`webRequest`, as before.
+
+Two things to know about the guard:
+
+- An extension you install runs next to it with the same powers. A Manifest
+  V2 extension with `webRequestBlocking` can change request headers too,
+  cookies included, as it could in Chrome.
+- If the guard's background page crashes, Nimbus filters every page loaded
+  from then on with Electron's `webRequest` and restarts the guard for the
+  pages already open; for a moment in between, the requests of those open
+  pages are not filtered.
 
 ### Limits
 
@@ -383,7 +431,9 @@ Besides the pages you open, Nimbus contacts:
 
 "Send a Do Not Track request" adds the `DNT: 1` and `Sec-GPC: 1` headers.
 "Block third-party cookies" removes cookies from requests to, and responses
-from, sites other than the one in the address bar.
+from, sites other than the one in the address bar. While "Send a Do Not Track
+request" is on, the profile's extensions cannot see or block network requests
+(see [Extensions and Nimbus's own request filters](#extensions-and-nimbuss-own-request-filters)).
 
 ## Building an installer
 

@@ -9,6 +9,7 @@
  *   nimbus://common/<file>      -> src/pages/common/<file>
  *
  * Only GET/HEAD, only files inside the mapped directory, unknown paths -> 404.
+ * A session may also refuse requests by who makes them (installOn).
  */
 
 const fs = require('fs');
@@ -102,7 +103,9 @@ function resolveFile(requestUrl) {
   return file;
 }
 
-async function handleRequest(request) {
+async function handleRequest(request, allows) {
+  // Refused like a request that was cancelled: the page learns nothing about what is there.
+  if (allows && !allows(request)) return Response.error();
   if (request.method !== 'GET' && request.method !== 'HEAD') return textResponse(405, 'Method not allowed');
   const file = resolveFile(request.url);
   if (!file) return textResponse(404, 'Not found');
@@ -128,10 +131,15 @@ async function handleRequest(request) {
   return new Response(request.method === 'HEAD' ? null : body, { status: 200, headers });
 }
 
-/** Install the handler on one session (safe to call once per session). */
-function installOn(ses) {
+/**
+ * Install the handler on one session (safe to call once per session).
+ * `allows(request)`: optional, false refuses the request. Sessions whose
+ * requests are not filtered with Electron's webRequest use it to keep web
+ * content away from internal pages (sessions.js).
+ */
+function installOn(ses, allows) {
   if (!ses.protocol.isProtocolHandled(urls.INTERNAL_SCHEME)) {
-    ses.protocol.handle(urls.INTERNAL_SCHEME, handleRequest);
+    ses.protocol.handle(urls.INTERNAL_SCHEME, (request) => handleRequest(request, typeof allows === 'function' ? allows : null));
   }
 }
 

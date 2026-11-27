@@ -15,7 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const {
-  FIND_WORD, FIND_COUNT, sleep, waitFor, assert, assertEqual, tempDir, closedPort, startServer, launch, makeDriver
+  FIND_WORD, FIND_COUNT, sleep, waitFor, assert, assertEqual, tempDir, closedPort, startServer, checkPrivacy, launch, makeDriver
 } = require('./lib');
 const profileSteps = require('./profiles.e2e');
 const passwordSteps = require('./passwords.e2e');
@@ -957,6 +957,16 @@ async function main() {
     await waitFor(async () => (await d.settings()).homeUrl === '', 'homeUrl cleared');
   });
 
+  await step('privacy: third-party cookies are neither sent nor stored, DNT and Sec-GPC go out with every request, and a web page cannot load anything from nimbus://', async () => {
+    await ui.evaluate(() => window.NB.commands.run('new-tab'));
+    await d.waitForActive('nimbus://newtab/');
+    await checkPrivacy({ ui, go: (url) => d.go(url), port: server.port, log: server.privacyLog, problems, label: 'normal window' });
+    await ui.evaluate(() => window.NB.commands.run('close-tab'));
+    const tab = (await d.tabs()).find((t) => t.url === 'nimbus://settings/');
+    await ui.evaluate((id) => window.NB.tabs.activate(id), tab.id);
+    await d.waitForActive('nimbus://settings/');
+  });
+
   await step('settings: theme, accent, density and the bookmarks bar apply live to the browser UI and to open internal pages', async () => {
     // open pages: settings (active), bookmarks, history, downloads
     const page = settingsGuest;
@@ -1174,6 +1184,9 @@ async function main() {
     const history = await ui.evaluate(() => window.nimbus.history.search({ limit: 200 }));
     assertEqual(history.length, historyBefore, 'history size is unchanged by private browsing');
     assert(!history.some((entry) => /private-visit/.test(entry.url)), 'nothing from the private window is in history', history.map((e) => e.url));
+    // the private window has the same protections
+    await checkPrivacy({ ui: pui, go: (url) => pd.go(url, pui), port: server.port, log: server.privacyLog, problems, label: 'private window', tag: 'q' });
+    await pd.go(base + '/second', pui);
     // its history page says so
     await pd.menuCommandIn('Show history', 'Second Page');
     const phistory = await pd.waitForActive('nimbus://history/', pui);

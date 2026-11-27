@@ -30,7 +30,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const { spawn, execFileSync } = require('child_process');
-const { sleep, waitFor, assert, assertEqual, tempDir, ROOT, makeZip, zipEntriesOf, makeCrx3, makeCrx2 } = require('./lib');
+const { sleep, waitFor, assert, assertEqual, tempDir, ROOT, makeZip, zipEntriesOf, makeCrx3, makeCrx2, privacyRoutes, checkPrivacy } = require('./lib');
 
 const FIXTURES = path.join(__dirname, 'fixtures', 'extensions');
 const MB = 1024 * 1024;
@@ -214,8 +214,20 @@ async function unitChecks(scratchDirs) {
     JSON.stringify(['It uses “bookmarks”, which Nimbus doesn’t support.', 'It can’t add items to right-click menus.', 'Something else happened.']), 'Electron\'s lines become sentences, each once');
   assertEqual(JSON.stringify(ext.staticWarnings({ action: {}, commands: { a: {} }, chrome_url_overrides: { newtab: 'x.html' }, side_panel: {}, permissions: ['contextMenus', 'nativeMessaging', 'webRequest', 'webRequestBlocking', 'cookies', 'alarms'], declarative_net_request: {} }, [])),
     JSON.stringify(['Its toolbar button has no popup, so it can’t be used in Nimbus.', 'Its keyboard shortcuts aren’t available.', 'It can’t replace the new tab page or other Nimbus pages.', 'Side panels aren’t available.',
-      'It can’t add items to right-click menus.', 'It can’t talk to other programs.', 'It can’t see or block network requests in Nimbus.', 'Its request-blocking rules aren’t applied.', 'It uses “cookies”, which Nimbus doesn’t support.']),
-    'the static rules, in order (alarms work, so they are not warned about)');
+      'It can’t add items to right-click menus.', 'It can’t talk to other programs.', 'Its request-blocking rules aren’t applied.', 'It uses “cookies”, which Nimbus doesn’t support.']),
+    'the static rules, in order (alarms work, so they are not warned about; webRequest works unless the profile says otherwise)');
+  // chrome.webRequest: nothing to say while extensions get it, one sentence for each reason they do not
+  const wantsRequests = { manifest_version: 2, permissions: ['webRequest', 'webRequestBlocking'] };
+  assertEqual(JSON.stringify([{ visible: true, reason: null, doNotTrack: false }, { visible: false, reason: 'dnt', doNotTrack: true }, { visible: false, reason: 'dnt', doNotTrack: false }, { visible: false, reason: 'unavailable', doNotTrack: false }, null]
+    .map((state) => ext.staticWarnings(wantsRequests, [], ext.webRequestSentence(state)))),
+  JSON.stringify([[], ['It can’t see or block network requests while “Send a ‘Do Not Track’ request” is on in Settings.'],
+    ['It can see network requests again after you restart Nimbus (“Send a ‘Do Not Track’ request” was on).'], ['It can’t see or block network requests in Nimbus.'], []]),
+  'the webRequest warning follows what the profile\'s session reports');
+  assertEqual(JSON.stringify(ext.staticWarnings({ manifest_version: 2, permissions: ['storage'] }, [], 'It can’t see or block network requests in Nimbus.')), '[]', 'an extension that does not ask for webRequest is never warned about it');
+  const blockingV3 = 'It can see network requests but can’t block them: Chromium allows that only for Manifest V2 extensions.';
+  assertEqual(JSON.stringify(ext.staticWarnings({ manifest_version: 3, permissions: ['webRequest', 'webRequestBlocking'] }, [])), JSON.stringify([blockingV3]), 'a Manifest V3 extension that asks to block is told it cannot');
+  assertEqual(JSON.stringify(ext.staticWarnings({ manifest_version: 3, permissions: ['webRequest'] }, [])), '[]', 'one that only watches is not');
+  assertEqual(JSON.stringify(ext.electronWarningSentences(['\'webRequestBlocking\' requires manifest version of 2 or lower.'])), JSON.stringify([blockingV3]), 'and Chromium\'s own line about it becomes that sentence');
   assertEqual(JSON.stringify(ext.staticWarnings({ action: { default_popup: 'p.html' }, permissions: ['bookmarks'] }, ['It uses “bookmarks”, which Nimbus doesn’t support.'])), '[]', 'a warning Electron already gave is not repeated');
 
   // describe(): untrusted text is capped, paths stay inside the folder, __MSG_ values are resolved
@@ -238,11 +250,19 @@ async function unitChecks(scratchDirs) {
  * The site the extensions act on
  * ------------------------------------------------------------------------ */
 
+/** Nimbus loads this extension of its own into every profile (src/main/guard.js); it is not one of the user's. */
+const GUARD_NAME = 'Nimbus request guard';
+
 async function startSite() {
   const requests = [];
+  const privacyLog = [];
+  /** path -> the DNT header of the last request for it ('' when there was none). */
+  const dnt = {};
   const server = http.createServer((req, res) => {
+    if (privacyRoutes(req, res, privacyLog)) return;
     const url = new URL(req.url, 'http://127.0.0.1');
     requests.push(url.pathname);
+    dnt[url.pathname] = req.headers.dnt || '';
     const html = (title, body) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + title + '</title><link rel="icon" href="data:,"></head><body style="font:16px system-ui;margin:32px">' + body + '</body></html>');
@@ -271,7 +291,10 @@ async function startSite() {
   });
   return {
     base: 'http://127.0.0.1:' + server.address().port,
+    port: server.address().port,
     requests,
+    privacyLog,
+    dnt,
     close() {
       for (const socket of sockets) socket.destroy();
       return new Promise((resolve) => server.close(() => resolve()));
@@ -679,7 +702,10 @@ async function run(options) {
     assertEqual(first.noticeBody, 'Nimbus supports only part of what Chrome offers to extensions, so some will work partly or not at all. Extensions can\'t be installed from the Chrome Web Store, don\'t update by themselves, and don\'t run in private windows.', 'its text');
     assertEqual(first.summary, 'What\'s supported', 'the details summary');
     assert(first.works.length >= 6 && first.partly.length >= 2 && first.broken.length >= 6, 'the three lists are filled', first);
-    assert(first.broken.some((line) => /chrome\.webRequest and declarativeNetRequest/.test(line)), 'the notice says request blocking does not work', first.broken);
+    assert(first.broken.some((line) => /^Request-blocking rules \(declarativeNetRequest\), so Manifest V3 ad and tracker blockers don’t block$/.test(line)), 'the notice says that declarativeNetRequest rules, and so Manifest V3 blockers, do not block', first.broken);
+    assert(!first.broken.some((line) => /webRequest/.test(line)), 'chrome.webRequest is no longer listed as not working', first.broken);
+    assert(first.partly.some((line) => /chrome\.webRequest/.test(line) && /Manifest V2 ad and tracker blockers block/.test(line) && /not while “Send a ‘Do Not Track’ request” is on/.test(line) && /Manifest V3 extensions can watch requests but not block them/.test(line)),
+      'chrome.webRequest is listed as working in part: Manifest V2 only, and not with Do Not Track', first.partly);
     assert(first.partly.some((line) => /active one/.test(line)), 'the notice names the active-tab problem', first.partly);
     assert(!first.works.some((line) => /webRequest|contextMenus|notifications/i.test(line)), 'nothing that failed the probes is listed as working', first.works);
     assertEqual(first.privateBanner, false, 'no private banner in a normal window');
@@ -709,13 +735,13 @@ async function run(options) {
     assertEqual(info.note, 'Nimbus will use this folder as it is. Changes you make there take effect when you reload the extension.', 'the folder note');
     assertEqual(JSON.stringify(info.buttons), JSON.stringify(['Cancel', 'Add extension']), 'buttons');
     assertEqual(info.focused, 'Cancel', 'focus starts on Cancel');
-    assertEqual(await app.evaluate(({ session }) => session.fromPartition('persist:nimbus').extensions.getAllExtensions().length), 0, 'nothing is loaded while the dialog is open');
+    assertEqual(await app.evaluate(({ session }) => session.fromPartition('persist:nimbus').extensions.getAllExtensions().map((loaded) => loaded.name).join()), GUARD_NAME, 'nothing is loaded while the dialog is open (but Nimbus\'s own request guard)');
     await page.locator('dialog[open] .btn-secondary').click();
     await dialogGone(page);
     await sleep(300);
     assertEqual((await cards(page)).length, 0, 'Cancel adds nothing');
     assert(!fs.existsSync(listFile('default')), 'and writes nothing');
-    assertEqual(await app.evaluate(({ session }) => session.fromPartition('persist:nimbus').extensions.getAllExtensions().length), 0, 'and loads nothing');
+    assertEqual(await app.evaluate(({ session }) => session.fromPartition('persist:nimbus').extensions.getAllExtensions().map((loaded) => loaded.name).join()), GUARD_NAME, 'and loads nothing');
 
     const card = await addExtension(page, 'folder', helloDir, 'Hello');
     ids.hello = card.id;
@@ -1380,13 +1406,12 @@ async function run(options) {
     assertEqual(diskItems('default').filter((item) => item.pinned).length, 3, 'three pinned extensions');
     await waitFor(async () => (await ui.evaluate(() => window.nimbus.extensions.list())).some((entry) => entry.name === 'Nimbus API probe' && !entry.pinned), 'the probe to be listed, not pinned');
     assertEqual(JSON.stringify(await page.evaluate((id) => window.nimbusPage.extensions.setPinned(id, true), card.id)), JSON.stringify({ ok: true }), 'pin the probe');
-    await waitFor(async () => (await cardNamed(page, 'Nimbus API probe')).warnings.length >= 4, 'the load warnings');
+    await waitFor(async () => (await cardNamed(page, 'Nimbus API probe')).warnings.length >= 3, 'the load warnings');
     assertEqual(JSON.stringify((await cardNamed(page, 'Nimbus API probe')).warnings), JSON.stringify([
       'It can’t add items to right-click menus.',
       'It uses “notifications”, which Nimbus doesn’t support.',
-      'Its keyboard shortcuts aren’t available.',
-      'It can’t see or block network requests in Nimbus.'
-    ]), 'the card warns about exactly the four things that the probe then finds missing');
+      'Its keyboard shortcuts aren’t available.'
+    ]), 'the card warns about exactly the three things that the probe then finds missing');
     const guest = await visit(base + '/probe?probe=1');
     const result = JSON.parse(await waitFor(() => guest.evaluate(() => document.documentElement.dataset.probeResult || ''), 'the probe\'s report', { timeout: 40000 }));
     const data = await dataOf(guest);
@@ -1409,8 +1434,8 @@ async function run(options) {
     assertEqual([result.tabs.create, result.tabs.remove, result.tabs.update, result.tabs.reload, result.tabs.get, result.tabs.sendMessage].join(), 'undefined,undefined,function,function,function,function', 'chrome.tabs has query/get/update/reload/sendMessage but no create or remove');
     assertEqual(JSON.stringify(result.tabsGet), JSON.stringify({ url: base + '/probe?probe=1', title: 'Site /probe' }), 'chrome.tabs.get describes the sender\'s tab');
     assert(result.tabs.active >= 2, 'more than one tab is reported as "active"', result.tabs);
-    // webRequest: present, silent
-    assertEqual(JSON.stringify(result.webRequest), JSON.stringify({ before: 0, completed: 0 }), 'chrome.webRequest listeners can be added but never fire');
+    // webRequest: a Manifest V3 worker is told about requests (it cannot block them)
+    assert(result.webRequest && result.webRequest.before >= 1 && result.webRequest.completed >= 1, 'chrome.webRequest listeners of a Manifest V3 worker are called', result.webRequest);
     for (const name of ['windows', 'webNavigation', 'cookies', 'bookmarks', 'history', 'downloads', 'sidePanel', 'identity', 'tabGroups', 'topSites', 'sessions']) {
       assertEqual(result.present[name], false, 'chrome.' + name + ' is not there');
     }
@@ -1454,7 +1479,38 @@ async function run(options) {
     page = await extPage();
   });
 
-  await step('extensions: compatibility — an MV2 background page answers messages, but neither chrome.webRequest nor a declarativeNetRequest rule blocks anything', async () => {
+  const DNT_ON = 'It can’t see or block network requests while “Send a ‘Do Not Track’ request” is on in Settings.';
+  const DNT_RESTART = 'It can see network requests again after you restart Nimbus (“Send a ‘Do Not Track’ request” was on).';
+  /** The console line of a page whose request an extension cancelled is the expected outcome, not a problem. */
+  const dropBlockedNoise = (from) => {
+    for (let i = problems.length - 1; i >= from; i -= 1) {
+      if (/ERR_BLOCKED_BY_CLIENT/.test(problems[i].text) && /\/requests/.test(problems[i].where)) problems.splice(i, 1);
+    }
+  };
+  /** Load the page with the three requests; what it and the MV2 background page report. */
+  async function requestsPage() {
+    const guest = await visit(base + '/requests');
+    await waitFor(async () => (await dataOf(guest)).fetchDone === '1', 'the page\'s three requests');
+    const ping = JSON.parse(await waitFor(async () => (await dataOf(guest)).mv2Ping || '', 'the MV2 background page\'s answer'));
+    const data = await dataOf(guest);
+    await ui.evaluate(() => window.NB.commands.run('close-tab'));
+    return { data, ping };
+  }
+  /** A request the MV2 extension makes itself, from its background page. */
+  const ownRequest = (name) => app.evaluate(({ webContents }, args) => {
+    const background = webContents.getAllWebContents().find((wc) => wc.getType() === 'backgroundPage' && wc.getURL().indexOf('chrome-extension://' + args.id + '/') === 0);
+    if (!background) return 'no background page';
+    return background.executeJavaScript('fetch(' + JSON.stringify(args.url) + ').then(function (response) { return response.text(); })');
+  }, { id: ids.mv2, url: base + '/' + name });
+  const mv2Card = async () => {
+    page = await extPage();
+    return waitFor(async () => {
+      const card = await cardNamed(page, 'MV2 request blocker');
+      return card && card.status === 'loaded' ? card : null;
+    }, 'the MV2 card, loaded');
+  };
+
+  await step('extensions: compatibility — an MV2 background page sees requests and really blocks one with chrome.webRequest, and Nimbus\'s own protections hold next to it; a declarativeNetRequest rule still blocks nothing', async () => {
     const stderrBefore = problems.length;
     const mv2 = await addExtension(page, 'folder', copyFixture('mv2-webrequest'), 'MV2 request blocker');
     ids.mv2 = mv2.id;
@@ -1465,26 +1521,84 @@ async function run(options) {
     await waitToast(page, '“DNR blocker” added');
     const dnr = await waitFor(() => cardNamed(page, 'DNR blocker'), 'the DNR card');
     ids.dnr = dnr.id;
-    await waitFor(async () => (await cardNamed(page, 'MV2 request blocker')).warnings.length >= 2, 'the MV2 warnings');
+    await waitFor(async () => (await cardNamed(page, 'MV2 request blocker')).warnings.length >= 1, 'the MV2 warning');
     const mv2Warnings = (await cardNamed(page, 'MV2 request blocker')).warnings;
-    assert(mv2Warnings.some((line) => /^Manifest version 2 is deprecated/.test(line)), 'Chromium\'s own Manifest V2 line is shown as it is', mv2Warnings);
-    assert(mv2Warnings.indexOf('It can’t see or block network requests in Nimbus.') !== -1, 'and the card says requests cannot be blocked', mv2Warnings);
+    assert(mv2Warnings.length === 1 && /^Manifest version 2 is deprecated/.test(mv2Warnings[0]), 'the card shows Chromium\'s own Manifest V2 line and no longer says that requests cannot be seen or blocked', mv2Warnings);
     assertEqual(JSON.stringify(dnr.warnings), JSON.stringify(['Its request-blocking rules aren’t applied.']), 'the DNR card warns');
     assertEqual(dnr.status + '/' + mv2.status, 'loaded/loaded', 'both load');
-    const guest = await visit(base + '/requests');
-    await waitFor(async () => (await dataOf(guest)).fetchDone === '1', 'the page\'s three requests');
-    const ping = JSON.parse(await waitFor(async () => (await dataOf(guest)).mv2Ping || '', 'the MV2 background page\'s answer'));
+    const { data, ping } = await requestsPage();
     assertEqual(ping.pong + '/' + ping.from, 'true/background page', 'the MV2 background page runs and answers its content script');
-    const data = await dataOf(guest);
     assertEqual(data.fetchPlain, 'served', 'an ordinary request is served');
-    assertEqual(data.fetchWr, 'served', 'the request the MV2 extension wants to block with webRequest is served');
-    assertEqual(ping.seen + '/' + ping.blocked + '/' + ping.completed, '0/0/0', 'its webRequest listeners were never called');
+    assertEqual(data.fetchWr, 'blocked', 'the request the MV2 extension cancels with a blocking webRequest listener fails in the page');
+    assert(ping.seen >= 4 && ping.completed >= 3, 'its onBeforeRequest and onCompleted listeners were called for the page and its requests', ping);
+    assertEqual(ping.blocked, 1, 'and it cancelled exactly one');
+    assertEqual(site.requests.indexOf('/wr-blocked.txt'), -1, 'the cancelled request never reached the server');
     assertEqual(data.fetchDnr, 'served', 'the request the declarativeNetRequest rule should block is served');
-    assert(site.requests.indexOf('/wr-blocked.txt') !== -1 && site.requests.indexOf('/dnr-blocked.txt') !== -1, 'the server really received both requests');
+    assert(site.requests.indexOf('/dnr-blocked.txt') !== -1, 'the server really received it');
+    dropBlockedNoise(stderrBefore);
+    // Nimbus's own request protections, with a blocking webRequest extension enabled
+    await newTab();
+    await checkPrivacy({ ui, go: (url) => d.go(url), port: site.port, log: site.privacyLog, problems, label: 'next to a webRequest extension', dnt: false, tag: 'x' });
     await ui.evaluate(() => window.NB.commands.run('close-tab'));
+    const again = await requestsPage();
+    assertEqual(again.data.fetchWr + '/' + again.data.fetchPlain, 'blocked/served', 'the extension still blocks after the third-party cookie setting was switched on and off');
+    dropBlockedNoise(stderrBefore);
     page = await d.waitForActive('nimbus://extensions/');
     await session.drainMainErrors();
     assertEqual(JSON.stringify(problems.slice(stderrBefore)), '[]', 'loading an MV2 extension printed nothing (its deprecation warning is on the card)');
+  });
+
+  await step('extensions: "Do Not Track" and chrome.webRequest exclude each other — while it is on every request carries DNT, an extension\'s own included, the extension sees nothing and its card says so; off and restarted, it blocks again', async () => {
+    const stderrBefore = problems.length;
+    // off (how the profile started): the extension sees requests, none of them carries DNT
+    assertEqual(await ownRequest('own-off.txt'), 'served', 'the background page\'s own request is served');
+    assertEqual(site.dnt['/own-off.txt'], '', 'no DNT while the setting is off');
+    // switched on while the profile is running
+    await ui.evaluate(() => window.nimbus.settings.set({ doNotTrack: true }));
+    await waitFor(async () => (await cardNamed(page, 'MV2 request blocker')).warnings.indexOf(DNT_ON) !== -1, 'the card to say that Do Not Track is in the way');
+    assertEqual(JSON.stringify((await cardNamed(page, 'DNR blocker')).warnings), JSON.stringify(['Its request-blocking rules aren’t applied.']), 'an extension that does not use chrome.webRequest gets no such line');
+    assert((await cardNamed(page, 'Nimbus API probe')).warnings.indexOf(DNT_ON) !== -1, 'the Manifest V3 extension that watches requests gets it too');
+    await mv2Card();
+    await waitFor(async () => (await ownRequest('own-on.txt')) === 'served' && site.dnt['/own-on.txt'] === '1', 'a request the extension makes itself to carry DNT (its background page was started again)', { timeout: 10000 });
+    let seen = await requestsPage();
+    assertEqual(seen.data.fetchWr + '/' + seen.data.fetchPlain, 'served/served', 'the extension no longer blocks');
+    assertEqual(seen.ping.seen + '/' + seen.ping.blocked, '0/0', 'its listeners are not called');
+    assertEqual(site.dnt['/requests'] + site.dnt['/plain.txt'] + site.dnt['/wr-blocked.txt'], '111', 'the page and its requests carry DNT');
+    await newTab();
+    await checkPrivacy({ ui, go: (url) => d.go(url), port: site.port, log: site.privacyLog, problems, label: 'with Do Not Track switched on next to extensions', tag: 'y' });
+    await ui.evaluate(() => window.NB.commands.run('close-tab'));
+    // checkPrivacy leaves the setting off: the extension gets requests back at the next start, not before
+    page = await extPage();
+    await waitFor(async () => (await cardNamed(page, 'MV2 request blocker')).warnings.indexOf(DNT_RESTART) !== -1, 'the card to say that a restart is needed');
+    seen = await requestsPage();
+    assertEqual(seen.data.fetchWr, 'served', 'until then it still does not block');
+    // a start with the setting on
+    await ui.evaluate(() => window.nimbus.settings.set({ doNotTrack: true }));
+    await waitFor(async () => (await cardNamed(page, 'MV2 request blocker')).warnings.indexOf(DNT_ON) !== -1, 'the card to name Do Not Track again');
+    await sleep(700);
+    await start();
+    const startedOn = await mv2Card();
+    assert(startedOn.warnings.indexOf(DNT_ON) !== -1, 'after a start with Do Not Track on the card says so', [startedOn.warnings, await d.settings()]);
+    assertEqual(await ownRequest('own-start.txt'), 'served', 'the extension\'s own request is served');
+    assertEqual(site.dnt['/own-start.txt'], '1', 'and carries DNT');
+    seen = await requestsPage();
+    assertEqual(seen.data.fetchWr + '/' + seen.ping.seen + '/' + site.dnt['/requests'], 'served/0/1', 'the extension sees nothing, the page\'s requests carry DNT');
+    // a start with the setting off: everything as before
+    await ui.evaluate(() => window.nimbus.settings.set({ doNotTrack: false }));
+    page = await extPage();
+    await waitFor(async () => (await cardNamed(page, 'MV2 request blocker')).warnings.indexOf(DNT_RESTART) !== -1, 'the card to ask for a restart');
+    await sleep(700);
+    await start();
+    const card = await mv2Card();
+    assert(card.warnings.length === 1 && /^Manifest version 2 is deprecated/.test(card.warnings[0]), 'after a start with it off the card has no line about requests', card.warnings);
+    seen = await requestsPage();
+    assertEqual(seen.data.fetchWr + '/' + seen.data.fetchPlain + '/' + seen.ping.blocked, 'blocked/served/1', 'and the extension blocks again');
+    assertEqual(site.dnt['/requests'], '', 'without DNT');
+    dropBlockedNoise(stderrBefore);
+    page = await extPage();
+    await closeOtherTabs();
+    await session.drainMainErrors();
+    assertEqual(JSON.stringify(problems.slice(stderrBefore)), '[]', 'none of this printed anything');
   });
 
   await step('extensions: the page with several cards in the light and dark themes, at 480 px, and the toolbar overflow', async () => {
@@ -1728,7 +1842,7 @@ async function run(options) {
     assert(/No extensions yet/.test(await secondPage.evaluate(() => document.getElementById('state').textContent)), 'its page shows the empty state');
     assertEqual((await toolbar(second)).hidden, true, 'its toolbar has no extension area');
     assertEqual(JSON.stringify(await second.evaluate(() => window.nimbus.extensions.list())), '[]', 'main lists none for its window');
-    assertEqual(await app.evaluate(({ session }, id) => session.fromPartition('persist:nimbus-' + id).extensions.getAllExtensions().length, ids.second), 0, 'nothing is loaded in its session');
+    assertEqual(await app.evaluate(({ session }, id) => session.fromPartition('persist:nimbus-' + id).extensions.getAllExtensions().map((loaded) => loaded.name).join(), ids.second), GUARD_NAME, 'nothing is loaded in its session (but Nimbus\'s own request guard)');
     assert(!fs.existsSync(listFile(ids.second)), 'and it has no extensions.json');
     const guest = await visit(base + '/second-profile', second);
     await sleep(300);
@@ -1789,7 +1903,7 @@ async function run(options) {
     const clonePage = await extPage(cloneUi);
     assertEqual(JSON.stringify((await cards(clonePage)).map((card) => card.id + ':' + card.name + ':' + card.status)), JSON.stringify([ids.hello + ':Hello:loaded', ids.packed + ':Packed:loaded']), 'the clone has the same extensions, loaded');
     assertEqual((await toolbar(cloneUi)).actions.map((action) => action.name).join(), 'Hello,Packed', 'with their toolbar buttons');
-    assertEqual(await app.evaluate(({ session }, input) => session.fromPartition('persist:nimbus-' + input.profile).extensions.getAllExtensions().map((loaded) => loaded.id).sort().join(), { profile: ids.withExt }), [ids.hello, ids.packed].sort().join(), 'loaded in the clone\'s own session');
+    assertEqual(await app.evaluate(({ session }, input) => session.fromPartition('persist:nimbus-' + input.profile).extensions.getAllExtensions().filter((loaded) => loaded.name !== input.guard).map((loaded) => loaded.id).sort().join(), { profile: ids.withExt, guard: GUARD_NAME }), [ids.hello, ids.packed].sort().join(), 'loaded in the clone\'s own session');
     const cloneGuest = await visit(base + '/in-clone', cloneUi);
     assertEqual((await dataOf(cloneGuest)).nimbusExt + '/' + (await dataOf(cloneGuest)).nimbusPacked, 'hello2/yes', 'both content scripts run in the clone');
     const opened = await openPopupOf('Packed', cloneUi);
