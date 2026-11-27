@@ -1,0 +1,13 @@
+{
+  "manifest_version": 2,
+  "name": "MV2 request blocker",
+  "version": "1.0.0",
+  "description": "Test fixture: a Manifest V2 background page that blocks requests whose address contains wr-blocked.",
+  "icons": { "48": "icon48.png" },
+  "background": { "scripts": ["background.js"], "persistent": true },
+  "browser_action": { "default_popup": "popup.html", "default_title": "MV2 blocker" },
+  "permissions": ["webRequest", "webRequestBlocking", "storage", "http://127.0.0.1/*"],
+  "content_scripts": [
+    { "matches": ["http://127.0.0.1/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ]
+}

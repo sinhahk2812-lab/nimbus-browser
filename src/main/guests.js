@@ -73,6 +73,16 @@ function create(ctx) {
     if (typeof params.src === 'string' && params.src && !urls.isAllowedTabUrl(params.src)) {
       params.src = 'about:blank';
     }
+    // An extension page (options page, popup) loads only in a normal window
+    // of the profile that has that extension loaded and switched on.
+    if (typeof params.src === 'string' && /^\s*chrome-extension:/i.test(params.src)) {
+      if (ctx.extensions.allowsGuestUrl(record, params.src)) {
+        // The popup sizes itself: main forwards 'preferred-size-changed'.
+        webPreferences.enablePreferredSizeMode = true;
+      } else {
+        params.src = 'about:blank';
+      }
+    }
   }
 
   /** The failed URL an error-page history entry stands for, or null for any other entry. */
@@ -159,9 +169,13 @@ function create(ctx) {
       const record = host();
       if (!record) return { action: 'deny' };
       const opener = wc.getURL();
-      const allowed = /^https?:/i.test(opener) || !opener
+      let allowed = /^https?:/i.test(opener) || !opener
         ? urls.isWebOpenableUrl(details.url)
         : urls.isAllowedTabUrl(details.url);
+      // Only an extension's own pages open that extension's pages.
+      if (allowed && urls.isExtensionUrl(details.url)) {
+        allowed = urls.originOf(details.url) === urls.originOf(opener) && ctx.extensions.allowsGuestUrl(record, details.url);
+      }
       if (allowed) {
         ctx.windows.openTab(record, details.url, details.disposition === 'background-tab');
       }
@@ -182,6 +196,11 @@ function create(ctx) {
         event.preventDefault();
         return;
       }
+      // Only an extension's own pages navigate to that extension's pages.
+      if (urls.isExtensionUrl(targetUrl) && urls.originOf(targetUrl) !== urls.originOf(currentUrl)) {
+        event.preventDefault();
+        return;
+      }
       if (/^file:/i.test(targetUrl) && /^https?:/i.test(currentUrl)) event.preventDefault();
     };
     wc.on('will-navigate', (event, targetUrl) => guardNavigation(event, targetUrl, wc.getURL()));
@@ -199,6 +218,18 @@ function create(ctx) {
         parentUrl = '';
       }
       if (urls.isInternalUrl(target) && !urls.isInternalUrl(parentUrl)) event.preventDefault();
+    });
+
+    // Extension popups size themselves ('enablePreferredSizeMode' is set for
+    // extension pages only, in hardenAttach).
+    wc.on('preferred-size-changed', (event, size) => {
+      const owner = host();
+      if (!owner || !size || !urls.isExtensionUrl(wc.getURL())) return;
+      ctx.windows.send(owner, 'nimbus:extensions:popupSize', {
+        webContentsId: contentsId,
+        width: Math.round(Number(size.width) || 0),
+        height: Math.round(Number(size.height) || 0)
+      });
     });
 
     // History (never for private windows, never for internal pages) goes to

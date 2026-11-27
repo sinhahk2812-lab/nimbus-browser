@@ -407,6 +407,8 @@ function create(ctx) {
         if (!ses) {
           ses = session.fromPartition(partition);
           ctx.sessions.setup(ses, { isPrivate: false, partition, profileId: id });
+          // The profile's extensions load before its first window does (F4.7).
+          rt.ready = ctx.extensions.start(rt);
         }
         return ses;
       },
@@ -415,6 +417,8 @@ function create(ctx) {
       }
     };
     runtimes.set(id, rt);
+    // The extension list of the profile; staging left by an interrupted install is removed.
+    ctx.extensions.attach(rt);
 
     // The registry is written durably; a settings write may have been lost.
     if (rt.store.settings.raw().accent !== meta.accent) rt.store.settings.set({ accent: meta.accent });
@@ -709,9 +713,9 @@ function create(ctx) {
         rt.store.kill();
         rt.vault.kill();
         ctx.passwords.forgetProfile(id);
-        if (ctx.extensions && typeof ctx.extensions.unloadAll === 'function') {
-          await Promise.resolve(ctx.extensions.unloadAll(rt)).catch(() => {});
-        }
+        if (rt.extensions) rt.extensions.kill();
+        await Promise.resolve(ctx.extensions.unloadAll(rt)).catch(() => {});
+        ctx.extensions.forget(rt);
       }
       const index = registry.profiles.indexOf(entry);
       registry.profiles.splice(index, 1);
@@ -724,6 +728,7 @@ function create(ctx) {
 
       if (rt) await rt.store.settled().catch(() => {});
       if (rt) await rt.vault.settled().catch(() => {});
+      if (rt && rt.extensions) await rt.extensions.settled().catch(() => {});
       await fs.promises.rm(profileDir(userData, id), { recursive: true, force: true }).catch(() => {});
 
       await session.defaultSession.clearCache().catch(() => {});

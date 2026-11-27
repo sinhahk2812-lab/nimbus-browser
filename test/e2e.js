@@ -20,6 +20,7 @@ const {
 const profileSteps = require('./profiles.e2e');
 const passwordSteps = require('./passwords.e2e');
 const regressionSteps = require('./regressions.e2e');
+const extensionSteps = require('./extensions.e2e');
 
 const results = [];
 const problems = [];
@@ -105,6 +106,10 @@ async function main() {
   await profileSteps.migrationRun({ step, launch, makeDriver, problems, scratchDirs });
   await step('passwords: csv.js and vault.js rules — parsing, exact-origin matching, encryption at rest, import and export (plain Node, no app)', async () => {
     await passwordSteps.unitChecks(scratchDirs);
+  });
+
+  await step('extensions: unzip.js, crx.js and the manifest rules — archives that lie or try to escape, limits, CRX2/CRX3 headers, access sentences and warnings (plain Node, no app)', async () => {
+    await extensionSteps.unitChecks(scratchDirs);
   });
 
   let lateServer = null;
@@ -1425,6 +1430,11 @@ async function main() {
    * 19b. Real key presses, drag cancelling, sites without a favicon (test/regressions.e2e.js)
    * ==================================================================== */
   await regressionSteps.run({ step, launch, makeDriver, problems, scratchDirs });
+
+  /* ======================================================================
+   * 19c. Extensions (test/extensions.e2e.js)
+   * ==================================================================== */
+  await extensionSteps.run({ step, launch, makeDriver, problems, scratchDirs });
 
   await server.close();
   if (lateServer) await lateServer.close();

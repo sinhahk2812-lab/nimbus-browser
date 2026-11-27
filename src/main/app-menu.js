@@ -22,7 +22,8 @@ const INTERNAL_PAGE_FOR_COMMAND = {
   'open-bookmarks': 'nimbus://bookmarks/',
   'open-settings': 'nimbus://settings/',
   'open-profiles': 'nimbus://profiles/',
-  'open-passwords': 'nimbus://passwords/'
+  'open-passwords': 'nimbus://passwords/',
+  'open-extensions': 'nimbus://extensions/'
 };
 
 function create(ctx) {
@@ -223,7 +224,8 @@ function create(ctx) {
         ? { role: 'minimize', label: 'Minimise' }
         : { label: 'Minimise', click: (item, win) => minimizeWindow(win) },
       command('Downloads', 'open-downloads', isMac ? 'Cmd+Shift+J' : 'Ctrl+J'),
-      command('Passwords', 'open-passwords')
+      command('Passwords', 'open-passwords'),
+      command('Extensions', 'open-extensions')
     ];
     if (isMac) windowMenu.push({ role: 'zoom' }, { type: 'separator' }, { role: 'front' });
     const windowEntry = { label: 'Window', submenu: windowMenu };

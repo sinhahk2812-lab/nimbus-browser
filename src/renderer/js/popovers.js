@@ -201,7 +201,14 @@
     if (item.hint) row.appendChild(U.el('span', { class: 'menu-hint', text: item.hint }));
     if (item.submenu) row.appendChild(U.icon('chevron-right', 14, 'menu-trailing-icon'));
     if (item.button) {
-      var btn = U.el('button', { class: 'menu-row-btn', type: 'button', tabindex: '-1', 'aria-label': item.button.label, title: item.button.label }, [U.icon(item.button.icon, 12)]);
+      var btn = U.el('button', {
+        class: 'menu-row-btn',
+        type: 'button',
+        tabindex: '-1',
+        'aria-label': item.button.label,
+        title: item.button.label,
+        'aria-pressed': item.button.pressed == null ? null : item.button.pressed ? 'true' : 'false'
+      }, [U.icon(item.button.icon, item.button.pressed == null ? 12 : 14)]);
       btn.addEventListener('click', function (ev) {
         ev.stopPropagation();
         item.button.action(ev, ctx);

@@ -158,6 +158,15 @@ if (location.protocol === 'file:' && isTopFrame()) {
       onFillEnded: function (callback) { return subscribe('nimbus:passwords:fillEnded', callback); }
     },
 
+    // Toolbar buttons of the window's own profile; installing and managing
+    // extensions is possible only from nimbus://extensions/.
+    extensions: {
+      list: invoke('extensions:list'),
+      setPinned: invoke('extensions:setPinned'),
+      onChange: function (callback) { return subscribe('nimbus:extensions:changed', callback); },
+      onPopupSize: function (callback) { return subscribe('nimbus:extensions:popupSize', callback); }
+    },
+
     permissions: {
       onRequest: function (callback) { return subscribe('nimbus:permissions:request', callback); },
       respond: invoke('permissions:respond')

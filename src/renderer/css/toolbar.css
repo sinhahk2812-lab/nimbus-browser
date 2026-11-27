@@ -307,3 +307,19 @@
 #bookmarks-bar[data-measuring] .bm-chip {
   visibility: hidden;
 }
+
+/* ---------- extension action buttons (features spec F4.6) ---------- */
+#ext-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+#ext-actions[hidden] {
+  display: none;
+}
+.ext-icon {
+  flex: none;
+  border-radius: var(--radius-xs);
+  object-fit: contain;
+}

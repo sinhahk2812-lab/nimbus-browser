@@ -63,6 +63,7 @@
       cmd('History', 'history', 'open-history'),
       cmd('Downloads', 'download', 'open-downloads'),
       { label: 'Passwords', icon: 'key', action: function () { run('open-passwords'); } },
+      { label: 'Extensions', icon: 'extension', action: function () { run('open-extensions'); } },
       { separator: true },
       { group: true, label: 'Zoom', build: zoomRow },
       { separator: true },

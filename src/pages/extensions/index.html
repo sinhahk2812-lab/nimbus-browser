@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src nimbus:; style-src nimbus: 'unsafe-inline'; img-src nimbus: data: blob: https: http:; font-src nimbus:; connect-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extensions</title>
+  <link rel="stylesheet" href="nimbus://shared/tokens.css">
+  <link rel="stylesheet" href="nimbus://common/page.css">
+  <link rel="stylesheet" href="extensions.css">
+  <script src="nimbus://common/boot.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <nav class="sidebar" aria-label="Nimbus pages">
+      <a class="brand" href="nimbus://newtab/"><span class="icon logo-mark" data-icon="logo" data-icon-size="24"></span><span class="wordmark">Nimbus</span></a>
+      <ul class="nav-list">
+        <li><a class="nav-item" href="nimbus://bookmarks/"><span class="icon" data-icon="bookmark"></span><span>Bookmarks</span></a></li>
+        <li><a class="nav-item" href="nimbus://history/"><span class="icon" data-icon="history"></span><span>History</span></a></li>
+        <li><a class="nav-item" href="nimbus://downloads/"><span class="icon" data-icon="download"></span><span>Downloads</span></a></li>
+        <li><a class="nav-item" href="nimbus://passwords/"><span class="icon" data-icon="key"></span><span>Passwords</span></a></li>
+        <li><a class="nav-item" href="nimbus://extensions/" aria-current="page"><span class="icon" data-icon="extension"></span><span>Extensions</span></a></li>
+        <li><a class="nav-item" href="nimbus://profiles/"><span class="icon" data-icon="profile"></span><span>Profiles</span></a></li>
+        <li><a class="nav-item" href="nimbus://settings/"><span class="icon" data-icon="settings"></span><span>Settings</span></a></li>
+      </ul>
+    </nav>
+    <main class="main">
+      <header class="page-header">
+        <h1>Extensions</h1>
+        <div class="page-actions">
+          <button class="btn btn-secondary" id="load-folder" type="button"><span class="icon" data-icon="folder-open"></span><span>Load a folder…</span></button>
+          <button class="btn btn-primary" id="install-file" type="button"><span class="icon" data-icon="file"></span><span>Install from a file…</span></button>
+        </div>
+      </header>
+      <div class="page-body">
+        <div class="page-content">
+          <div class="banner ext-notice" id="notice" role="note">
+            <span class="icon" data-icon="info"></span>
+            <div class="ext-notice-text">
+              <p class="ext-notice-title">Not every Chrome extension works in Nimbus</p>
+              <p class="ext-notice-body">Nimbus supports only part of what Chrome offers to extensions, so some will work partly or not at all. Extensions can't be installed from the Chrome Web Store, don't update by themselves, and don't run in private windows.</p>
+              <details class="ext-supported" id="supported">
+                <summary>What's supported</summary>
+                <div class="ext-supported-lists">
+                  <div><h2 id="works-title">Works</h2><ul id="works" aria-labelledby="works-title"></ul></div>
+                  <div><h2 id="partly-title">Works in part</h2><ul id="partly" aria-labelledby="partly-title"></ul></div>
+                  <div><h2 id="broken-title">Doesn't work</h2><ul id="broken" aria-labelledby="broken-title"></ul></div>
+                </div>
+              </details>
+            </div>
+          </div>
+          <div class="banner ext-private" id="private-banner" hidden><span class="icon" data-icon="info"></span><span>You're in a private window. Extensions don't run here.</span></div>
+          <ul class="ext-grid" id="grid" aria-label="Installed extensions" hidden></ul>
+          <div id="state"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="nimbus://shared/icons.js"></script>
+  <script src="nimbus://common/mock.js"></script>
+  <script src="nimbus://common/page.js"></script>
+  <script src="extensions.js"></script>
+</body>
+</html>

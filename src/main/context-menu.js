@@ -69,7 +69,8 @@ function create(ctx) {
     const record = ctx.windows.forGuest(webContents);
     if (!record) return;
     const pageUrl = webContents.getURL();
-    const internal = urls.isInternalUrl(pageUrl);
+    // Extension pages get the same reduced menu as Nimbus's own pages.
+    const internal = urls.isInternalUrl(pageUrl) || urls.isExtensionUrl(pageUrl);
     const fromWeb = /^https?:/i.test(pageUrl);
     const canOpen = (url) => (fromWeb ? urls.isWebOpenableUrl(url) : urls.isAllowedTabUrl(url));
     const template = [];

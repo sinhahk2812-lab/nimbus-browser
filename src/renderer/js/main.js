@@ -88,6 +88,7 @@
     NB.passwords.init();
     NB.bookmarks.init();
     NB.downloads.init();
+    NB.extensions.init();
     NB.profiles.init();
     NB.api.settings.onChange(applySettings);
 

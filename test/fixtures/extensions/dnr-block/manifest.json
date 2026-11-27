@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "DNR blocker",
+  "version": "1.0.0",
+  "description": "Test fixture: a static declarativeNetRequest rule that blocks requests whose address contains dnr-blocked.",
+  "permissions": ["declarativeNetRequest"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "declarative_net_request": {
+    "rule_resources": [{ "id": "block", "enabled": true, "path": "rules.json" }]
+  }
+}

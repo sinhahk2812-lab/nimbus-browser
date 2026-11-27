@@ -1,0 +1,6 @@
+{
+  "manifest_version": 3,
+  "name": "<img src=x onerror=\"document.title='pwned-name'\"><b>Bold</b> & co",
+  "version": "1.0.0",
+  "description": "<script>document.title='pwned-description'</script><i>markup</i> in a description is text"
+}

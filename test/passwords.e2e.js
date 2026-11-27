@@ -954,7 +954,7 @@ async function run(options) {
     assertEqual(await pwPage.evaluate(() => document.getElementById('count').textContent), '2 passwords', 'count line');
     assertEqual(await pwPage.evaluate(() => document.getElementById('protection').hidden), true, 'no protection note under OS protection');
     assertEqual(JSON.stringify(await pwPage.evaluate(() => Array.from(document.querySelectorAll('.sidebar .nav-item')).map((a) => a.textContent.trim() + (a.getAttribute('aria-current') ? '*' : '')))),
-      JSON.stringify(['Bookmarks', 'History', 'Downloads', 'Passwords*', 'Profiles', 'Settings']), 'sidebar');
+      JSON.stringify(['Bookmarks', 'History', 'Downloads', 'Passwords*', 'Extensions', 'Profiles', 'Settings']), 'sidebar');
     assert((await pwPage.content()).indexOf(PW2) === -1, 'the page does not hold a password before one is revealed');
     const status = await pwPage.evaluate(() => window.nimbusPage.passwords.status());
     assertEqual(JSON.stringify([status.protection, status.canStore, status.optedIn, status.count, status.isPrivate]), JSON.stringify(['os', true, false, 2, false]), 'status');

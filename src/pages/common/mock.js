@@ -546,6 +546,84 @@
     onHide: function () { return function () {}; }
   };
 
+  /* ----------------------------------------------------------- extensions */
+  var extensionEvents = emitter();
+  var extensionItems = EMPTY ? [] : [
+    {
+      id: 'dbmfcoekclfaeppnhbhemjdckkhghdli', name: 'Reading ruler', version: '2.4.1',
+      description: 'Dims everything but the line you are reading. Works on articles and long documents.',
+      manifestVersion: 3, source: 'crx', location: '', enabled: true, pinned: true, status: 'loaded', error: null,
+      warnings: [], access: ['Read and change everything on all websites you visit, including what you type'],
+      icon: glyph('#2F6FD0', 'R'), hasPopup: true, hasOptions: true
+    },
+    {
+      id: 'cjpalhdlnbpafiamejdnhcphjbkeiagm', name: 'Tab tidy (dev)', version: '0.1.0',
+      description: 'Groups tabs by site.',
+      manifestVersion: 3, source: 'folder', location: '/home/robin/dev/tab-tidy', enabled: true, pinned: false, status: 'loaded', error: null,
+      warnings: ['It uses “tabGroups”, which Nimbus doesn’t support.', 'Its keyboard shortcuts aren’t available.'],
+      access: ['See the addresses and titles of your open tabs'], icon: null, hasPopup: false, hasOptions: false
+    }
+  ];
+  var mockSummary = {
+    name: 'Night reader', version: '1.2.0', description: 'A calm dark theme for any page.', icon: glyph('#7A4FC4', 'N'),
+    access: ['Read and change everything on example.com and example.org, including what you type'],
+    warnings: ['It uses “notifications”, which Nimbus doesn’t support.'], source: 'zip', replaces: null
+  };
+  function findExtension(id) {
+    return extensionItems.filter(function (item) { return item.id === id; })[0] || null;
+  }
+  var extensionsApi = {
+    list: function () { return later(extensionItems); },
+    pick: function (kind) {
+      if (kind !== 'folder' && kind !== 'file') return later({ ok: false, error: 'bad-kind' });
+      var summary = clone(mockSummary);
+      summary.source = kind === 'folder' ? 'folder' : 'zip';
+      return later({ ok: true, token: 'mock-token', summary: summary });
+    },
+    install: function () {
+      var item = {
+        id: 'aaaabbbbccccddddeeeeffffgggghhhh', name: mockSummary.name, version: mockSummary.version, description: mockSummary.description,
+        manifestVersion: 3, source: 'zip', location: '', enabled: true, pinned: false, status: 'loaded', error: null,
+        warnings: mockSummary.warnings.slice(), access: mockSummary.access.slice(), icon: mockSummary.icon, hasPopup: true, hasOptions: false
+      };
+      if (!findExtension(item.id)) extensionItems.push(item);
+      extensionEvents.emit(extensionItems);
+      return later({ ok: true, extension: item, updated: false });
+    },
+    cancel: function () { return later({ ok: true }); },
+    setEnabled: function (id, on) {
+      var item = findExtension(id);
+      if (!item) return later({ ok: false, error: 'not-found' });
+      item.enabled = !!on;
+      item.status = on ? 'loaded' : 'disabled';
+      extensionEvents.emit(extensionItems);
+      return later({ ok: true, extension: item });
+    },
+    setPinned: function (id, pinned) {
+      var item = findExtension(id);
+      if (!item) return later({ ok: false, error: 'not-found' });
+      if (pinned && !item.hasPopup) return later({ ok: false, error: 'no-popup' });
+      item.pinned = !!pinned;
+      extensionEvents.emit(extensionItems);
+      return later({ ok: true });
+    },
+    reload: function (id) {
+      var item = findExtension(id);
+      if (!item) return later({ ok: false, error: 'not-found' });
+      return later(item.enabled ? { ok: true, extension: item } : { ok: false, error: 'disabled' });
+    },
+    remove: function (id) {
+      var item = findExtension(id);
+      if (!item) return later({ ok: false, error: 'not-found' });
+      extensionItems.splice(extensionItems.indexOf(item), 1);
+      extensionEvents.emit(extensionItems);
+      return later({ ok: true });
+    },
+    openOptions: function (id) { return later(findExtension(id) ? { ok: true } : { ok: false, error: 'not-found' }); },
+    showFolder: function () { return later(true); },
+    onChange: function (callback) { return extensionEvents.on(callback); }
+  };
+
   /* ------------------------------------------------------------------ api */
   window.NimbusMockPage = {
     bootstrap: {
@@ -559,6 +637,7 @@
     isPrivate: PRIVATE,
     profiles: profilesApi,
     passwords: passwordsApi,
+    extensions: extensionsApi,
     passwordStatus: function () { return later(passwordStatus()); },
 
     settings: {

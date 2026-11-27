@@ -9,7 +9,9 @@ const INTERNAL_PREFIX = 'nimbus://';
 const NEW_TAB_URL = 'nimbus://newtab/';
 
 // Schemes a tab is allowed to show.
-const TAB_PROTOCOLS = new Set(['http:', 'https:', 'file:', 'nimbus:', 'data:', 'blob:']);
+// chrome-extension: pages (options pages, popups) are further restricted to
+// the extensions loaded in the profile of the window (guests.js, extensions.js).
+const TAB_PROTOCOLS = new Set(['http:', 'https:', 'file:', 'nimbus:', 'data:', 'blob:', 'chrome-extension:']);
 // Schemes web content may open in a new tab (window.open, target=_blank).
 const WEB_OPENABLE_PROTOCOLS = new Set(['http:', 'https:', 'blob:']);
 // Schemes that may be handed to the operating system, after confirmation.
@@ -26,6 +28,10 @@ function parse(url) {
   } catch (err) {
     return null;
   }
+}
+
+function isExtensionUrl(url) {
+  return typeof url === 'string' && /^chrome-extension:\/\//i.test(url.trim());
 }
 
 function isInternalUrl(url) {
@@ -124,6 +130,7 @@ module.exports = {
   NEW_TAB_URL,
   parse,
   isInternalUrl,
+  isExtensionUrl,
   isAllowedTabUrl,
   isWebOpenableUrl,
   isExternalUrl,

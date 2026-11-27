@@ -20,7 +20,7 @@ const SRC_ROOT = path.join(__dirname, '..');
 const PAGES_ROOT = path.join(SRC_ROOT, 'pages');
 const SHARED_ROOT = path.join(SRC_ROOT, 'shared');
 
-const PAGE_NAMES = new Set(['newtab', 'history', 'bookmarks', 'downloads', 'settings', 'profiles', 'passwords', 'error', 'common']);
+const PAGE_NAMES = new Set(['newtab', 'history', 'bookmarks', 'downloads', 'settings', 'profiles', 'passwords', 'extensions', 'error', 'common']);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

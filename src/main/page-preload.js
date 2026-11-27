@@ -84,6 +84,22 @@ if (location.protocol === 'nimbus:' && isTopFrame()) {
     onHide: function (callback) { return subscribe('nimbus:passwords:hide', callback); }
   } : null;
 
+  // Extensions are installed and managed only from nimbus://extensions/
+  // (main checks again). No call takes a path or a URL.
+  const extensions = location.hostname === 'extensions' ? {
+    list: invoke('extensions:listAll'),
+    pick: invoke('extensions:pick'),
+    install: invoke('extensions:install'),
+    cancel: invoke('extensions:cancel'),
+    setEnabled: invoke('extensions:setEnabled'),
+    setPinned: invoke('extensions:setPinned'),
+    reload: invoke('extensions:reload'),
+    remove: invoke('extensions:remove'),
+    openOptions: invoke('extensions:openOptions'),
+    showFolder: invoke('extensions:showFolder'),
+    onChange: function (callback) { return subscribe('nimbus:extensions:changed', callback); }
+  } : null;
+
   if (bootstrap.picker) {
     // The stand-alone Profiles window belongs to no profile: nothing but the
     // profiles namespace would be answered there.
@@ -154,6 +170,7 @@ if (location.protocol === 'nimbus:' && isTopFrame()) {
     };
     if (profiles) api.profiles = profiles;
     if (passwords) api.passwords = passwords;
+    if (extensions) api.extensions = extensions;
     if (location.hostname === 'passwords' || location.hostname === 'settings') {
       api.passwordStatus = invoke('passwords:status');
     }

@@ -200,6 +200,10 @@
   U.isInternal = function (url) {
     return /^nimbus:\/\//i.test(url || '');
   };
+  /* a page of an installed extension (its options page, for instance) */
+  U.isExtension = function (url) {
+    return /^chrome-extension:\/\//i.test(url || '');
+  };
   U.isErrorPage = function (url) {
     return /^nimbus:\/\/error\//i.test(url || '');
   };
@@ -294,7 +298,7 @@
     }
     if (/^javascript:/i.test(t)) return search(t);
     var hasSpace = /\s/.test(t);
-    if ((!hasSpace && /^(https?:\/\/|file:\/\/|nimbus:\/\/|view-source:)/i.test(t)) || t === 'about:blank') return url(t);
+    if ((!hasSpace && /^(https?:\/\/|file:\/\/|nimbus:\/\/|chrome-extension:\/\/|view-source:)/i.test(t)) || t === 'about:blank') return url(t);
     if (hasSpace) return search(t);
 
     var cut = t.search(/[\/?#]/);

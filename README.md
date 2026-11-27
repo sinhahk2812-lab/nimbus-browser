@@ -5,7 +5,9 @@ the title bar, an address bar that searches and autocompletes, bookmarks,
 history, downloads, private windows, per-site permissions, light and dark
 themes with six accent colours, and a set of built-in pages (`nimbus://newtab/`,
 `nimbus://history/`, `nimbus://bookmarks/`, `nimbus://downloads/`,
-`nimbus://settings/`).
+`nimbus://settings/`). It has profiles, a password manager and partial support
+for Chrome-format extensions (see [Extensions](#extensions) for exactly how
+partial).
 
 It is plain JavaScript: no bundler, no framework, no build step. The only
 dependency is Electron, and every asset the browser needs ships with it, so
@@ -123,6 +125,8 @@ Inside it, each profile has its own set of files:
 | `profiles/<id>/session.json` | the tabs to reopen when Nimbus is set to restore the previous session at start-up |
 | `profiles/<id>/permissions.json` | remembered camera, microphone, location and notification choices |
 | `profiles/<id>/passwords.json` | saved passwords (encrypted where the system allows it — see [Passwords](#passwords)), their sites and usernames, and the "never save" list. Readable by your user account only (mode 0600) |
+| `profiles/<id>/extensions.json` | the profile's extensions: id, where each one comes from, on/off, shown in the toolbar |
+| `profiles/<id>/extensions/<8 hex>/` | the unpacked copy of each extension installed from a `.zip` or `.crx` file (folders you load stay where they are) |
 | `Partitions/nimbus/` | Chromium's data (cookies, site storage, cache) of the first profile, `default` |
 | `Partitions/nimbus-<id>/` | the same for every other profile |
 
@@ -261,6 +265,105 @@ Known limits of saving and filling:
   without a username; you can type it in the bubble before saving.
 - Fields built from something other than a real password box are not seen.
 
+## Extensions
+
+Nimbus can run Chrome-format extensions (Manifest V2 and V3) through Electron's
+extension support. **That support covers only part of what Chrome offers, so
+many extensions work partly or not at all** — the table below is what was
+actually measured. Nimbus adds no stand-ins for missing APIs: when an extension
+calls something that is not there, the call fails inside the extension.
+
+Open **Extensions** from the Nimbus menu (or `nimbus://extensions/`).
+
+- **Load a folder…** uses an unpacked extension where it is (the folder that
+  contains `manifest.json`). Nimbus never changes it; press **Reload** on its
+  card after you edit it.
+- **Install from a file…** takes a `.zip` or a `.crx` and unpacks it into the
+  profile. **Nimbus cannot check who made the file**: `.crx` signatures are
+  not verified, and a `.crx` is treated exactly like a `.zip`. Only add
+  extensions from a source you trust. Installing the same extension again
+  updates it and keeps its data.
+- Before anything is loaded a dialog lists what the extension asks for, and
+  what in it will not work here.
+- Each card has an on/off switch, **Reload**, **Remove** (which also deletes
+  the extension's stored data in the profile), **Options** when the extension
+  has an options page (it opens in a tab), and a menu with "Show in toolbar",
+  "Show folder" and "Copy ID". Warnings and load errors from Chromium are
+  shown on the card.
+- An extension with a popup gets a toolbar button when it is shown in the
+  toolbar (up to four, fewer in a narrow window); the Extensions button next
+  to them lists all of them.
+
+What is not there, by design or because Electron has no such thing: installing
+from the Chrome Web Store or from a web page, automatic updates, extensions in
+private windows.
+
+Extensions belong to a profile. An extension of one profile is never loaded
+into another profile or into a private window, and its pages do not open
+there. Cloning a profile with "Extensions" ticked copies the list, the
+installed copies and their stored data; extensions installed from a file keep
+their id in the clone, and extensions loaded from a folder keep pointing at
+that folder.
+
+An extension with access to a site can read everything on it, including what
+you type and what the password manager fills in.
+
+### What works (measured on Electron 45)
+
+Each row was checked with the small extensions in `test/fixtures/extensions/`,
+running in a tab of a normal window; `npm test` asserts every row.
+
+| Feature | Result | What you see |
+|---|---|---|
+| Content scripts (Manifest V3 and V2) changing pages | works | |
+| Background service worker (MV3) | works | |
+| Background page (MV2) | works | Chromium adds its own warning that Manifest V2 is deprecated; it is shown on the card |
+| `chrome.runtime` messages between content script, popup, options page and background | works | |
+| `chrome.storage.local`, `.session` | works | |
+| `chrome.storage.sync` | partly | works as storage, but nothing is synchronised anywhere |
+| Toolbar button popup (`action` / `browser_action`) | works | shown in a Nimbus popover that takes the popup's size (up to 800 × 600) |
+| Options page (`options_page`, `options_ui`) | works | always opens in a tab, never embedded |
+| `chrome.alarms` | works | |
+| `chrome.scripting.executeScript`, `insertCSS` | works | |
+| `chrome.i18n`, `__MSG_…__` names | works | |
+| `chrome.tabs.query`, `get`, `update`, `reload`, `sendMessage` | partly | **Nearly every tab is reported as "active", and an open popup is itself listed as a tab, first.** A popup that asks for "the active tab" (`tabs.query({active: true, currentWindow: true})[0]`) gets itself, and its message goes nowhere ("Receiving end does not exist"). Extensions that pick tabs by id or by URL work |
+| `chrome.tabs.create`, `remove` | no | the functions do not exist; extensions cannot open or close tabs |
+| `chrome.action.setBadgeText` | no | the call succeeds and nothing happens: the text is not kept and no badge is drawn |
+| Toolbar button without a popup (`chrome.action.onClicked`) | no | a listener can be added, but Nimbus shows no button for it, so it is never called |
+| `chrome.webRequest` (also blocking, MV2) | no | listeners can be added but are never called, so nothing is seen or blocked. Nimbus filters requests itself (its own pages, Do Not Track, third-party cookies) with Electron's `webRequest`, and Electron then leaves extensions out |
+| `declarativeNetRequest` static rules | no | the extension loads, the rules are not applied; requests go through. Together with the row above: **ad and tracker blockers do not block** |
+| `chrome.contextMenus` | no | `chrome.contextMenus` is undefined; no right-click items |
+| `chrome.commands` (keyboard shortcuts) | no | `chrome.commands` is undefined |
+| `chrome.notifications` | no | `chrome.notifications` is undefined |
+| `bookmarks`, `history`, `downloads`, `cookies`, `windows`, `webNavigation`, `tabGroups`, `sessions`, `topSites`, `identity`, `debugger`, `sidePanel` and the other permissions Electron calls "unknown" | no | the namespace is undefined; the card says "It uses “…”, which Nimbus doesn't support." |
+| Side panels, replacing the new tab page (`chrome_url_overrides`) | no | ignored |
+
+Not measured: native messaging (Nimbus warns that it is unavailable, on the
+strength of Electron's documentation), `offscreen`, `idle`, `proxy`, `power`
+and `management` (the namespaces exist; whether they do anything useful was
+not tested), and any real-world extension from the Chrome Web Store.
+
+The same lists are on the Extensions page under "What's supported".
+
+### Limits
+
+- Up to 100 extensions per profile.
+- A package may be at most 100 MB, hold at most 5 000 files, 50 MB per file
+  and 250 MB unpacked. Zip64, multi-disk and encrypted archives are refused,
+  and so is any archive with an entry that points outside itself (`..`,
+  absolute paths, drive letters) or that is a symbolic link.
+- Themes and Chrome apps are refused.
+- Typing a `chrome-extension://` address of an extension that is not loaded in
+  that window's profile (or in a private window) does nothing.
+- "Remove" empties the extension's `chrome.storage` (by asking the extension's
+  own API just before it is unloaded) and deletes what its pages stored. For
+  an extension that is switched off or could not be loaded at that moment only
+  the files are deleted, and Chromium may keep serving the old values until
+  Nimbus is restarted.
+- Nimbus's popup takes its size from Chromium's "preferred size". While
+  developer tools are attached to the popup Chromium stops reporting it; the
+  popup is then measured once after it has loaded.
+
 ### Private windows
 
 A private window (Ctrl+Shift+N / ⇧⌘N) keeps its cookies, site storage and cache
@@ -324,6 +427,9 @@ src/
     passwords.js     password manager: offers, fill, Passwords page operations
     vault.js         the per-profile password vault file and its rules
     csv.js           CSV reader and writer (password import / export)
+    extensions.js    extensions: per-profile list, install, load, warnings, popup and tab rules
+    unzip.js         zip reader on zlib only (extension packages; hostile-input rules)
+    crx.js           CRX2 / CRX3 container parsing (signatures are not verified)
     permissions.js   site permission prompts and remembered choices
     guests.js        rules for tab contents (<webview>)
     context-menu.js  native context menus
@@ -338,6 +444,7 @@ src/
   pages/       built-in nimbus:// pages
   shared/      design tokens and icons used by both
 test/         end-to-end test, screenshot script and their helpers
+  fixtures/extensions/   the small extensions the tests install (also the compatibility probes)
 ```
 
 `npm run check` syntax-checks every JavaScript file under `src/` and `test/`.
@@ -355,7 +462,14 @@ between profiles, the Profiles page and cloning, and (in
 test starts itself: saving, updating, filling, the origin rules, the Passwords
 page, import and export, and the three protection levels, and (in
 `test/regressions.e2e.js`) a site without a favicon, cancelling a tab or
-bookmark drag with Esc, and Ctrl+M pressed as a real key. That last check sends
+bookmark drag with Esc, and Ctrl+M pressed as a real key, and (in
+`test/extensions.e2e.js`) extensions: loading a folder, installing a `.zip`
+and a `.crx` the test builds, archives that try to escape or lie about their
+size, the toolbar button and popup, options pages, switching off, reloading,
+removing, restart, profiles and cloning, and every row of the compatibility
+table above. One of its steps starts the app without Playwright and talks to
+the browser UI over a plain DevTools connection, because Chromium stops
+reporting a popup's size while a debugger is attached to the popup. That last check sends
 the key through X11 (`test/xinput.py`: `python3` with libX11 and libXtst); where
 that is not possible (other systems, no `python3`) it prints a `SKIP` line
 instead of a result. Any
@@ -385,8 +499,13 @@ pictures of the main views (it captures the X display with ImageMagick's
   does not protect against.
 - `nimbus://` pages cannot be embedded in, linked to, or loaded as a resource by
   web content.
+- Extensions are added only through a native file dialog opened from
+  `nimbus://extensions/`; no web page, extension or command-line switch can
+  install or enable one. Their pages get none of Nimbus's own APIs, web content
+  cannot navigate to them, and they never get access to local files.
 - Tabs can only show `http`, `https`, `file`, `nimbus`, `about:blank`, `data`,
-  `blob` and `view-source` addresses. Pages cannot open local files or other
+  `blob` and `view-source` addresses, and pages of extensions loaded in that
+  window's profile. Pages cannot open local files or other
   applications; the one exception is `mailto:` links, which ask first.
 - Site permissions: camera, microphone, location and notifications ask each
   time unless you tick "Remember". Full screen, pointer lock and copying to the

@@ -651,6 +651,140 @@ function makeDriver(app, ui) {
   };
 }
 
+/* ------------------------------------------------- extension package helpers */
+
+/**
+ * Build a zip archive with zlib only. Entries: { name, data, store?, mode?,
+ * declaredSize?, crc?, flags? }. `mode` is a unix mode (0o120777 makes a
+ * symbolic link entry); `declaredSize` and `crc` let a test write an archive
+ * that lies about its contents.
+ */
+function makeZip(entries) {
+  const zlib = require('zlib');
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.isBuffer(entry.name) ? entry.name : Buffer.from(String(entry.name), 'utf8');
+    const data = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(entry.data === undefined ? '' : String(entry.data), 'utf8');
+    const method = entry.store ? 0 : 8;
+    const body = method === 0 ? data : zlib.deflateRawSync(data);
+    const crc = entry.crc === undefined ? zlib.crc32(data) >>> 0 : entry.crc >>> 0;
+    const size = entry.declaredSize === undefined ? data.length : entry.declaredSize;
+    const flags = entry.flags === undefined ? 0x0800 : entry.flags;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(flags, 6);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(body.length, 18);
+    local.writeUInt32LE(size, 22);
+    local.writeUInt16LE(name.length, 26);
+    locals.push(local, name, body);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE((3 << 8) | 20, 4); // made by: unix
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(flags, 8);
+    central.writeUInt16LE(method, 10);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(body.length, 20);
+    central.writeUInt32LE(size, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE(((entry.mode === undefined ? 0o100644 : entry.mode) << 16) >>> 0, 38);
+    central.writeUInt32LE(offset, 42);
+    centrals.push(central, name);
+    offset += 30 + name.length + body.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat(locals.concat([directory, end]));
+}
+
+/** Zip entries for every file under `dir` (optionally under a folder name inside the archive). */
+function zipEntriesOf(dir, prefix) {
+  const out = [];
+  const walk = (current, rel) => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const full = path.join(current, entry.name);
+      const name = rel ? rel + '/' + entry.name : entry.name;
+      if (entry.isDirectory()) walk(full, name);
+      else out.push({ name: (prefix ? prefix + '/' : '') + name, data: fs.readFileSync(full) });
+    }
+  };
+  walk(dir, '');
+  return out;
+}
+
+/** The Chromium extension id of a DER public key. */
+function extensionIdOf(publicKeyDer) {
+  const hash = require('crypto').createHash('sha256').update(publicKeyDer).digest();
+  let id = '';
+  for (let i = 0; i < 16; i += 1) id += String.fromCharCode(97 + (hash[i] >> 4)) + String.fromCharCode(97 + (hash[i] & 15));
+  return id;
+}
+
+function protoVarint(value) {
+  const bytes = [];
+  let rest = value;
+  while (rest >= 0x80) {
+    bytes.push((rest % 0x80) | 0x80);
+    rest = Math.floor(rest / 0x80);
+  }
+  bytes.push(rest);
+  return Buffer.from(bytes);
+}
+
+function protoBytes(field, data) {
+  return Buffer.concat([protoVarint(field * 8 + 2), protoVarint(data.length), data]);
+}
+
+/**
+ * Wrap a zip in a CRX3 container signed with a fresh RSA key, the way
+ * Chromium's packer does (CrxFileHeader with one sha256_with_rsa proof and
+ * the signed_header_data naming the id). Returns { crx, publicKey, id }.
+ */
+function makeCrx3(zip) {
+  const crypto = require('crypto');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const der = publicKey.export({ type: 'spki', format: 'der' });
+  const crxId = crypto.createHash('sha256').update(der).digest().subarray(0, 16);
+  const signedData = protoBytes(1, crxId);
+  const length = Buffer.alloc(4);
+  length.writeUInt32LE(signedData.length, 0);
+  const signature = crypto.sign('sha256', Buffer.concat([Buffer.from('CRX3 SignedData\0', 'latin1'), length, signedData, zip]), privateKey);
+  const header = Buffer.concat([
+    protoBytes(2, Buffer.concat([protoBytes(1, der), protoBytes(2, signature)])),
+    protoBytes(10000, signedData)
+  ]);
+  const prefix = Buffer.alloc(12);
+  prefix.write('Cr24', 0, 'latin1');
+  prefix.writeUInt32LE(3, 4);
+  prefix.writeUInt32LE(header.length, 8);
+  return { crx: Buffer.concat([prefix, header, zip]), publicKey: der, id: extensionIdOf(der) };
+}
+
+/** A CRX2 container (older format: key and signature lengths, then both, then the zip). */
+function makeCrx2(zip) {
+  const crypto = require('crypto');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const der = publicKey.export({ type: 'spki', format: 'der' });
+  const signature = crypto.sign('sha1', zip, privateKey);
+  const prefix = Buffer.alloc(16);
+  prefix.write('Cr24', 0, 'latin1');
+  prefix.writeUInt32LE(2, 4);
+  prefix.writeUInt32LE(der.length, 8);
+  prefix.writeUInt32LE(signature.length, 12);
+  return { crx: Buffer.concat([prefix, der, signature, zip]), publicKey: der, id: extensionIdOf(der) };
+}
+
 module.exports = {
-  ROOT, FIND_WORD, FIND_COUNT, sleep, waitFor, assert, assertEqual, tempDir, closedPort, startServer, launch, makeDriver
+  ROOT, FIND_WORD, FIND_COUNT, sleep, waitFor, assert, assertEqual, tempDir, closedPort, startServer, launch, makeDriver,
+  makeZip, zipEntriesOf, makeCrx3, makeCrx2, extensionIdOf, solidPng
 };

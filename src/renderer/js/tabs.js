@@ -49,7 +49,7 @@
     return U.isNewTab(tab.url) && !tab.pendingUrl && !tab.canBack && !tab.draft;
   }
   function canBookmark(tab) {
-    return !!tab && !U.isNewTab(tab.url) && !U.isErrorPage(tab.url) && !!tab.url;
+    return !!tab && !U.isNewTab(tab.url) && !U.isErrorPage(tab.url) && !U.isExtension(tab.url) && !!tab.url;
   }
 
   /* ---------- guarded webview calls ---------- */
@@ -90,6 +90,7 @@
     if (U.isErrorPage(tab.url)) return 'glyph:alert';
     if (U.isInternal(tab.url)) return 'brand:' + (NB.isPrivate && U.isNewTab(tab.url) ? 'private' : 'logo');
     if (tab.favicon && !tab.faviconFailed) return 'img:' + tab.favicon;
+    if (U.isExtension(tab.url)) return 'glyph:extension';
     return 'glyph:globe';
   }
   function renderIcon(tab) {

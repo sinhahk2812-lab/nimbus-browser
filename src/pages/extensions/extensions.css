@@ -1,0 +1,322 @@
+/* Nimbus extensions page (nimbus://extensions/) — FEATURES_SPEC F4.5 */
+
+/* ---------- compatibility notice ---------- */
+.ext-notice,
+.ext-private {
+  margin-bottom: var(--space-4);
+}
+
+.ext-notice-text {
+  min-width: 0;
+}
+
+.ext-notice-title {
+  margin: 0;
+  font-weight: var(--weight-medium);
+}
+
+.ext-notice-body {
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
+}
+
+.ext-supported {
+  margin-top: var(--space-2);
+}
+
+.ext-supported summary,
+.ext-access summary {
+  width: fit-content;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: default;
+}
+
+.ext-supported summary:hover,
+.ext-access summary:hover {
+  color: var(--accent-text);
+}
+
+.ext-supported-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-2) var(--space-6);
+  margin-top: var(--space-2);
+}
+
+.ext-supported-lists h2 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.ext-supported-lists ul,
+.ext-access ul,
+.ext-note ul,
+.ext-dialog-list {
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  list-style: disc;
+}
+
+.ext-supported-lists li + li,
+.ext-access li + li,
+.ext-note li + li,
+.ext-dialog-list li + li {
+  margin-top: var(--space-half);
+}
+
+/* ---------- grid of cards ---------- */
+.ext-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ext-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.ext-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ext-plate {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-sunken);
+  color: var(--text-secondary);
+}
+
+.ext-plate img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.ext-plate[data-size="sm"] {
+  width: 32px;
+  height: 32px;
+}
+
+.ext-plate[data-size="sm"] img {
+  width: 24px;
+  height: 24px;
+}
+
+.ext-heading {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  min-height: 40px;
+  align-content: center;
+}
+
+.ext-name {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-version {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.ext-top .switch {
+  margin-top: 10px;
+}
+
+.ext-desc {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.ext-access ul {
+  margin-top: var(--space-1);
+}
+
+.ext-access-none {
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* warnings and load errors */
+.ext-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--warning-soft);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.ext-note > .icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warning);
+}
+
+.ext-note[data-tone="danger"] {
+  background-color: var(--danger-soft);
+}
+
+.ext-note[data-tone="danger"] > .icon {
+  color: var(--danger);
+}
+
+.ext-note-body {
+  min-width: 0;
+}
+
+.ext-note p {
+  margin: 0;
+}
+
+.ext-note ul {
+  margin-top: var(--space-1);
+  color: var(--text-primary);
+}
+
+.ext-note li,
+.ext-error-message {
+  overflow-wrap: anywhere;
+}
+
+.ext-error-message {
+  margin-top: var(--space-1);
+  font-family: var(--font-mono);
+}
+
+.ext-meta {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.ext-meta .mono {
+  font-family: var(--font-mono);
+}
+
+.ext-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: auto calc(var(--space-2) * -1) calc(var(--space-2) * -1);
+}
+
+.ext-footer .ext-more {
+  margin-left: auto;
+}
+
+/* switched off: tertiary text, never opacity */
+.ext-card[data-status="disabled"] .ext-name,
+.ext-card[data-status="disabled"] .ext-desc,
+.ext-card[data-status="disabled"] .ext-plate {
+  color: var(--text-tertiary);
+}
+
+/* ---------- install dialog ---------- */
+.ext-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ext-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ext-dialog-name {
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-dialog-version {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.ext-dialog-headtext {
+  min-width: 0;
+}
+
+.ext-dialog-can {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.ext-dialog-plain,
+.ext-dialog-note {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.ext-dialog-plain {
+  color: var(--text-secondary);
+}
+
+.ext-dialog-note {
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 720px) {
+  .ext-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .ext-note,
+  .ext-plate {
+    border: 1px solid transparent;
+  }
+}

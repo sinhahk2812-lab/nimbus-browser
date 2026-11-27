@@ -53,6 +53,7 @@ const PROFILES_MANAGE = ['page:profiles', 'picker'];
 const PROFILES_PAGE_PREFIX = 'nimbus://profiles/';
 const PASSWORDS_PAGE = ['page:passwords'];
 const PASSWORDS_PAGE_PREFIX = 'nimbus://passwords/';
+const EXTENSIONS_PAGE = ['page:extensions'];
 const HTTP_ORIGIN = /^https?:\/\/[^/\s]+$/;
 
 function create(ctx) {
@@ -468,6 +469,7 @@ function create(ctx) {
     });
     installProfiles();
     installPasswords();
+    installExtensions();
   }
 
   /* ---- passwords (F3.13) ---------------------------------------------- */
@@ -509,6 +511,26 @@ function create(ctx) {
     handle('passwords:showExported', PASSWORDS_PAGE, (caller, file) => pw.showExported(caller, file));
   }
 
+  /* ---- extensions (F4.10) ---------------------------------------------- */
+  function installExtensions() {
+    const ext = ctx.extensions;
+    // Browser UI: what the toolbar shows, and pinning.
+    handle('extensions:list', CHROME, (caller) => ext.listToolbar(caller));
+    handle('extensions:setPinned', ['chrome', 'page:extensions'], (caller, id, pinned) => ext.setPinned(caller, id, pinned === true));
+
+    // nimbus://extensions/ only. Nothing here takes a path, a URL or a
+    // profile: files are chosen in a native dialog that main opens.
+    handle('extensions:listAll', EXTENSIONS_PAGE, (caller) => ext.listPage(caller));
+    handle('extensions:pick', EXTENSIONS_PAGE, (caller, kind) => ext.pick(caller, kind));
+    handle('extensions:install', EXTENSIONS_PAGE, (caller, token) => ext.install(caller, token));
+    handle('extensions:cancel', EXTENSIONS_PAGE, (caller, token) => ext.cancel(caller, token));
+    handle('extensions:setEnabled', EXTENSIONS_PAGE, (caller, id, on) => ext.setEnabled(caller, id, on === true));
+    handle('extensions:reload', EXTENSIONS_PAGE, (caller, id) => ext.reload(caller, id));
+    handle('extensions:remove', EXTENSIONS_PAGE, (caller, id) => ext.remove(caller, id));
+    handle('extensions:openOptions', EXTENSIONS_PAGE, (caller, id) => ext.openOptions(caller, id));
+    handle('extensions:showFolder', EXTENSIONS_PAGE, (caller, id) => ext.showFolder(caller, id));
+  }
+
   /* ---- profiles (F1.10, F2.6) ----------------------------------------- */
   function installProfiles() {
     handle('profiles:list', PROFILES_ANY, (caller) => ctx.profiles.listFor(caller.record));
@@ -535,7 +557,7 @@ function create(ctx) {
     handle('profiles:cancelClone', PROFILES_MANAGE, (caller, jobId) => ctx.clone.cancel(jobId));
   }
 
-  return { install, installProfiles, broadcast, broadcastProfile, eachProfilesReceiver, watchRuntime };
+  return { install, installProfiles, broadcast, broadcastProfile, eachProfilesReceiver, watchRuntime, internalGuests };
 }
 
 module.exports = { create };

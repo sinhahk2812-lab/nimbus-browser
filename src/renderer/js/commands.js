@@ -208,6 +208,9 @@
       case 'open-passwords':
         T.openInternal('nimbus://passwords/');
         break;
+      case 'open-extensions':
+        T.openInternal('nimbus://extensions/');
+        break;
       /* the saved-logins list: keys relayed by main while focus is in the page */
       case 'fill-next':
         NB.passwords.next();
@@ -329,6 +332,8 @@
       });
       NB.api.on('open-tab', function (payload) {
         if (!payload || !payload.url) return;
+        /* a link opened from an extension popup: the tab opens and the popup closes */
+        NB.extensions.closePopup();
         var active = T.active();
         var index = active ? T.list.indexOf(active) + 1 : T.list.length;
         T.create({ url: String(payload.url), index: index, activate: !payload.background, focus: 'page' });

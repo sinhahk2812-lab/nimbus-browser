@@ -21,10 +21,20 @@ app.commandLine.appendSwitch('disable-component-update');
 // warning for every navigation that fails. In a browser that is ordinary (the
 // tab shows the error page) and addresses do not belong on stderr, least of
 // all those from private windows. Every other warning is passed on unchanged.
+//
+// Chromium's warnings about an extension it has just loaded ("Permission
+// 'bookmarks' is unknown") arrive the same way, as 'ExtensionLoadWarning'.
+// They belong on the Extensions page, next to the extension, not on stderr:
+// extensions.js registers the sink once it exists.
+let extensionWarningSink = null;
 const warningListeners = process.listeners('warning');
 process.removeAllListeners('warning');
 process.on('warning', (warning) => {
   if (warning && warning.name === 'electron' && /^Failed to load URL: /.test(String(warning.message))) return;
+  if (warning && warning.name === 'ExtensionLoadWarning') {
+    if (extensionWarningSink) extensionWarningSink(String(warning.message));
+    return;
+  }
   for (const listener of warningListeners) listener.call(process, warning);
 });
 
@@ -77,6 +87,8 @@ function start() {
   ctx.profiles.migrate();
 
   ctx.passwords = require('./passwords').create(ctx);
+  ctx.extensions = require('./extensions').create(ctx);
+  extensionWarningSink = ctx.extensions.noteWarning;
   ctx.ipc = require('./ipc').create(ctx);
   ctx.broadcast = ctx.ipc.broadcast;
   ctx.permissions = require('./permissions').create(ctx);

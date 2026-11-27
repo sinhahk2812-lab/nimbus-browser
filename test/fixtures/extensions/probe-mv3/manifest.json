@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Nimbus API probe",
+  "version": "0.3.0",
+  "description": "Test fixture: tries the chrome.* APIs an extension commonly uses and reports what happened.",
+  "icons": { "48": "icon48.png" },
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_popup": "popup.html", "default_title": "API probe" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "permissions": ["storage", "tabs", "activeTab", "scripting", "alarms", "contextMenus", "notifications", "webRequest"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "commands": {
+    "probe-command": { "suggested_key": { "default": "Ctrl+Shift+Y" }, "description": "Probe command" }
+  },
+  "content_scripts": [
+    { "matches": ["http://127.0.0.1/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ]
+}

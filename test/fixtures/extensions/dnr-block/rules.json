@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "dnr-blocked",
+      "resourceTypes": ["main_frame", "sub_frame", "script", "image", "xmlhttprequest", "other"]
+    }
+  }
+]

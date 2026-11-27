@@ -320,6 +320,26 @@
       onFillOffer: function (cb) { return bus.on('password-fill-offer', cb); },
       onFillEnded: function (cb) { return bus.on('password-fill-ended', cb); }
     },
+    /* two extensions of this profile: one pinned with a popup, one without a popup */
+    extensions: (function () {
+      var items = isPrivate ? [] : [
+        { id: 'dbmfcoekclfaeppnhbhemjdckkhghdli', name: 'Reading ruler', title: 'Reading ruler', icon: null, pinned: true, popupUrl: 'about:blank' },
+        { id: 'cjpalhdlnbpafiamejdnhcphjbkeiagm', name: 'Tab tidy (dev)', title: 'Tab tidy (dev)', icon: null, pinned: false, popupUrl: null }
+      ];
+      return {
+        list: function () { return ok(clone(items)); },
+        setPinned: function (id, pinned) {
+          var item = items.filter(function (entry) { return entry.id === id; })[0];
+          if (!item) return ok({ ok: false, error: 'not-found' });
+          if (pinned && !item.popupUrl) return ok({ ok: false, error: 'no-popup' });
+          item.pinned = !!pinned;
+          bus.emit('extensions', clone(items));
+          return ok({ ok: true });
+        },
+        onChange: function (cb) { return bus.on('extensions', cb); },
+        onPopupSize: function (cb) { return bus.on('extension-popup-size', cb); }
+      };
+    })(),
     permissions: {
       onRequest: function (cb) { return bus.on('permission', cb); },
       respond: function (id, allow, remember) { window.nimbus.__lastPermission = { id: id, allow: allow, remember: remember }; return ok(); }

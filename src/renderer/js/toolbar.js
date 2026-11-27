@@ -93,6 +93,7 @@
     }
     if (!url || U.isNewTab(url)) return { icon: 'search', disabled: true };
     if (/^view-source:/i.test(url)) return { icon: 'code', label: 'Source', tone: 'static', aria: 'Page source', disabled: true, announce: true };
+    if (U.isExtension(url)) return { icon: 'extension', label: 'Extension', tone: 'static', aria: 'Extension page', disabled: true, announce: true };
     if (/^https:/i.test(url)) return { kind: 'secure', icon: 'lock', aria: 'Connection is secure. View site information' };
     if (/^http:/i.test(url)) return { kind: 'insecure', icon: 'warning', label: 'Not secure', tone: 'danger', aria: 'Connection is not secure. View site information' };
     if (U.isInternal(url)) return { kind: 'nimbus', icon: 'logo', label: 'Nimbus', tone: 'accent', aria: 'Nimbus page. View site information' };
