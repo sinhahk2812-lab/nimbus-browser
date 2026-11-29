@@ -605,12 +605,6 @@ async function run(options) {
   const clickAndVanish = (popupPage, selector) => popupPage.locator(selector).click().catch((err) => {
     if (!/has been closed/.test(String(err && err.message))) throw err;
   });
-  /**
-   * A menu that has only just been drawn over a page: Chromium may still route a
-   * click at that spot to the page underneath (its hit-test data is a frame or
-   * two behind). People are not that fast; the test waits a moment.
-   */
-  const menuSettled = () => sleep(300);
   const focusedLabel = (uiPage) => (uiPage || ui).evaluate(() => (document.activeElement ? document.activeElement.getAttribute('aria-label') || document.activeElement.tagName : ''));
 
   /** After an address was typed: where the tab is, and how many guests show an extension page of that window. */
@@ -932,7 +926,6 @@ async function run(options) {
     }));
     await ui.locator('#btn-extensions').click();
     await waitFor(() => d.popoverOpen('ext-menu'), 'the Extensions menu');
-    await menuSettled();
     assertEqual(JSON.stringify(await menuRows()), JSON.stringify([
       { label: 'Hello', disabled: false, hint: '', hasImage: true, pin: { pressed: 'true', label: 'Remove Hello from the toolbar' } },
       { label: 'Manage extensions', disabled: false, hint: '', hasImage: false, pin: null }
@@ -971,7 +964,6 @@ async function run(options) {
     await visit(base + '/elsewhere');
     await ui.locator('#btn-extensions').click();
     await waitFor(() => d.popoverOpen('ext-menu'), 'the Extensions menu again');
-    await menuSettled();
     await ui.locator('.menu-extensions .menu-row', { hasText: 'Manage extensions' }).click();
     page = await d.waitForActive('nimbus://extensions/');
     await closeOtherTabs();
@@ -1380,7 +1372,6 @@ async function run(options) {
     // the browser UI: menu row and (no popup, so) no button
     await ui.locator('#btn-extensions').click();
     await waitFor(() => d.popoverOpen('ext-menu'), 'the Extensions menu');
-    await menuSettled();
     const row = await ui.evaluate((name) => {
       const found = Array.from(document.querySelectorAll('.menu-extensions .menu-row')).find((node) => node.querySelector('.menu-label').textContent === name);
       return found ? { disabled: found.getAttribute('aria-disabled'), hint: found.querySelector('.menu-hint').textContent, inner: found.querySelectorAll('.menu-label *').length, pin: !!found.querySelector('.menu-row-btn') } : null;
@@ -1614,7 +1605,6 @@ async function run(options) {
     // the menu reaches the ones that do not fit, and says which have no popup
     await ui.locator('#btn-extensions').click();
     await waitFor(() => d.popoverOpen('ext-menu'), 'the Extensions menu with every extension');
-    await menuSettled();
     const rows = await ui.evaluate(() => Array.from(document.querySelectorAll('.menu-extensions .menu-row')).map((row) => {
       const pin = row.querySelector('.menu-row-btn');
       return row.querySelector('.menu-label').textContent.slice(0, 12) + '|' + (pin ? pin.getAttribute('aria-pressed') : row.getAttribute('aria-disabled') === 'true' ? 'no popup' : '-');

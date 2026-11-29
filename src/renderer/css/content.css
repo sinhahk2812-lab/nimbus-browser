@@ -19,6 +19,14 @@
   width: 100%;
   height: 100%;
   border: 0;
+  /* Not a visual style: do not remove. A page is a separate compositor surface, and Chromium
+     decides whether a click belongs to it from the last frame it drew, so a click landing before
+     the frame that first shows a menu or popover over the page went to the page underneath
+     (pointer-events on the webview is late by the same frame). A surface with a rounded-corner
+     clip is not trusted that way: Chromium asks this document, which knows what is on top right
+     now. test/e2e.js checks it ("a click on a menu row in the same frame the menu opens"). */
+  border-radius: 0.01px;
+  overflow: hidden;
 }
 
 #fs-hotzone {

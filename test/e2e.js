@@ -729,6 +729,72 @@ async function main() {
     await waitFor(async () => !(await d.popoverOpen('zoom')), 'the bubble to close');
   });
 
+  await step('menus over a page: a click on a menu row in the same frame the menu opens goes to the row, and one beside the menu closes it; the page gets neither', async () => {
+    // The page is a separate compositor surface: without the clip on `.tab-panel webview`
+    // (content.css) Chromium routes a click by the last frame drawn, in which the menu is not yet there.
+    const guest = await d.activeGuest();
+    await guest.evaluate(() => {
+      window.__under = [];
+      window.__underListener = (event) => window.__under.push(event.type);
+      for (const type of ['mousedown', 'mouseup', 'click']) window.addEventListener(type, window.__underListener, true);
+    });
+    const point = await contentPoint();
+    // The page does get clicks at this spot while nothing is over it.
+    await ui.mouse.click(point.x, point.y);
+    await waitFor(() => guest.evaluate(() => window.__under.includes('click')), 'the page to receive a click while no menu is open');
+    /** Open a menu over the page, anchored so that its first row is under `point`. Synchronous: nothing has been drawn when this returns. */
+    const openProbe = () => ui.evaluate((at) => {
+      window.__probePicked = 0;
+      window.NB.menu.open({
+        id: 'probe-menu',
+        label: 'Probe',
+        anchor: { left: at.x - 40, right: at.x + 160, top: at.y - 30, bottom: at.y - 30 },
+        items: [{ label: 'Probe row', action: () => { window.__probePicked += 1; } }, { label: 'Other row', action: () => {} }]
+      });
+      const row = document.querySelector('.popover[data-popover="probe-menu"] .menu-row').getBoundingClientRect();
+      return { left: row.left, right: row.right, top: row.top, bottom: row.bottom };
+    }, point);
+    const underPage = async () => {
+      await sleep(60);
+      return guest.evaluate(() => window.__under.splice(0));
+    };
+    await underPage();
+    const rounds = 20;
+    const onRow = [];
+    const beside = [];
+    let picked = 0;
+    let dismissed = 0;
+    for (let round = 0; round < rounds; round += 1) {
+      await ui.mouse.move(point.x, point.y);
+      // on the row
+      const row = await openProbe();
+      await ui.mouse.down();
+      await ui.mouse.up();
+      assert(row.left < point.x && point.x < row.right && row.top < point.y && point.y < row.bottom, 'the click was aimed at the first row', { row, point });
+      await waitFor(async () => !(await d.popoverOpen('probe-menu')), 'the menu to close (round ' + (round + 1) + ')', { timeout: 2000 }).catch(() => {});
+      if (await ui.evaluate(() => window.__probePicked) === 1) picked += 1;
+      if (await d.popoverOpen('probe-menu')) await ui.evaluate(() => window.NB.pop.close('silent'));
+      onRow.push(...await underPage());
+      // beside the menu, still over the page
+      await ui.mouse.move(point.x - 200, point.y);
+      await openProbe();
+      await ui.mouse.down();
+      await ui.mouse.up();
+      await waitFor(async () => !(await d.popoverOpen('probe-menu')), 'the menu to be dismissed (round ' + (round + 1) + ')', { timeout: 2000 }).catch(() => {});
+      if (await d.popoverOpen('probe-menu')) await ui.evaluate(() => window.NB.pop.close('silent'));
+      else if (await ui.evaluate(() => window.__probePicked) === 0) dismissed += 1;
+      beside.push(...await underPage());
+    }
+    await guest.evaluate(() => {
+      for (const type of ['mousedown', 'mouseup', 'click']) window.removeEventListener(type, window.__underListener, true);
+    });
+    assertEqual(picked + '/' + rounds, rounds + '/' + rounds, 'clicks that activated the row');
+    assertEqual(dismissed + '/' + rounds, rounds + '/' + rounds, 'clicks beside the menu that closed it');
+    assertEqual(onRow.join(), '', 'mouse events that reached the page from the clicks on the row');
+    // The press closes the menu, so the release finds the page uncovered, as it does when the menu has been open for a while.
+    assertEqual(beside.filter((type) => type !== 'mouseup').join(), '', 'presses and clicks that reached the page from the clicks beside the menu');
+  });
+
   /* ======================================================================
    * 11. Downloads + known issue (a) for the auto-opened popover
    * ==================================================================== */
