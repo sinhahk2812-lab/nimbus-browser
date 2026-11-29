@@ -531,6 +531,11 @@ not listed as a dependency: `npm install --no-save playwright` is enough; no
 Playwright browsers are downloaded or used) and, on Linux, `xvfb-run`. The
 script runs Electron with `--no-sandbox` and a throw-away profile directory.
 
+`NIMBUS_E2E_ONLY` runs part of it, for example
+`NIMBUS_E2E_ONLY=passwords,extensions xvfb-run -a node test/e2e.js`. The parts
+are `unit`, `core`, `profiles`, `passwords`, `regressions` and `extensions`;
+`profiles` checks data that `core` created, so `core` runs with it.
+
 `npm run screenshots -- <directory>` drives the app the same way and writes
 pictures of the main views (it captures the X display with ImageMagick's
 `import`, so it is Linux-only).

@@ -14,6 +14,7 @@ const path = require('path');
 const http = require('http');
 
 const ROOT = path.resolve(__dirname, '..');
+const HOLD_READY = path.join(__dirname, 'hold-ready.js');
 
 function requirePlaywright() {
   try {
@@ -419,12 +420,14 @@ function isHostNoise(line) {
 async function launch(options) {
   const { _electron } = requirePlaywright();
   const problems = options.problems;
-  const args = [ROOT, '--no-sandbox', '--user-data-dir=' + options.userDataDir, '--force-device-scale-factor=1'].concat(options.args || []);
+  // The app may not open a window before Playwright is connected to it: see hold-ready.js.
+  const args = ['-r', HOLD_READY, ROOT, '--no-sandbox', '--user-data-dir=' + options.userDataDir, '--force-device-scale-factor=1'].concat(options.args || []);
   const app = await _electron.launch({
     executablePath: require(path.join(ROOT, 'node_modules', 'electron')),
     args,
     env: Object.assign({}, process.env, { LANG: 'en_GB.UTF-8', LC_ALL: 'en_GB.UTF-8', TZ: 'Europe/London' }, options.env || {})
   });
+  await app.evaluate(() => global.__nimbusTestReleaseReady());
 
   let stderrBuffer = '';
   const verbose = process.env.NIMBUS_TEST_VERBOSE === '1';

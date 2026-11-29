@@ -340,7 +340,10 @@
         var p = tab.webview.loadURL(url);
         if (p && p.catch) p.catch(function () { /* reported through did-fail-load */ });
       } catch (err) {
-        tab.webview.setAttribute('src', url);
+        /* 'did-attach' can arrive before this document has been told the guest's id; until then
+           loadURL() throws and a src change is dropped as well. Keep the URL for 'dom-ready'. */
+        if (tab.ready) tab.webview.setAttribute('src', url);
+        else tab.queuedUrl = url;
       }
     } else {
       /* The guest does not exist yet (the element is still attaching): a src change made now is
@@ -594,6 +597,17 @@
       requestAnimationFrame(function () {
         tab.el.classList.remove('tab-entering');
       });
+      /* The tab only starts to grow in that frame, which can come late on a busy machine; the
+         layout pass and the scroll timed from here may then measure it half grown (or not grown
+         at all) and leave it without its narrow state or partly out of view. Do both again once
+         it has reached its width. */
+      var grown = function (ev) {
+        if (ev.target !== tab.el || ev.propertyName !== 'max-width') return;
+        tab.el.removeEventListener('transitionend', grown);
+        layoutSoon();
+        scrollActiveIntoView();
+      };
+      tab.el.addEventListener('transitionend', grown);
       setTimeout(scrollActiveIntoView, U.cssMs('--dur-base') + 40);
     }
 

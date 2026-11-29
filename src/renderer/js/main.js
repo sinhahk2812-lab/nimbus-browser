@@ -92,7 +92,15 @@
     NB.profiles.init();
     NB.api.settings.onChange(applySettings);
 
-    U.safe(NB.api.session.load()).then(function (state) {
+    /* Electron makes <webview> a real element only once the document has been parsed, and the
+       saved session can arrive before that. A tab created earlier holds a plain element with no
+       loadURL(), so a navigation asked for in that moment would be dropped. */
+    var parsed = new Promise(function (resolve) {
+      if (document.readyState !== 'loading') resolve();
+      else document.addEventListener('DOMContentLoaded', resolve, { once: true });
+    });
+    Promise.all([U.safe(NB.api.session.load()), parsed]).then(function (loaded) {
+      var state = loaded[0];
       T.restore(state || { tabs: [{ url: U.NEWTAB }], activeIndex: 0 });
       NB.toolbar.update();
       NB.omnibox.sync();

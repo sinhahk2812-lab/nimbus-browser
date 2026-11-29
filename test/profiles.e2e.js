@@ -267,6 +267,12 @@ module.exports.run = async function run(env) {
   };
   const windowCount = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
   const windowTitles = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.getTitle()));
+  /**
+   * A window's page is destroyed a moment before the window itself leaves
+   * main's list, so `page.isClosed()` alone is too early for counting windows:
+   * the Profiles window may still be counted then.
+   */
+  const profilesWindowGone = () => waitFor(async () => (await windowTitles()).indexOf('Nimbus profiles') === -1, 'the Profiles window to be gone from main\'s window list');
   const setWidth = async (page, width) => {
     const win = await app.browserWindow(page);
     await win.evaluate((browserWindow, w) => browserWindow.setSize(w, 820), width);
@@ -297,6 +303,20 @@ module.exports.run = async function run(env) {
     await guest.locator('.menu[role="menu"]').waitFor();
   };
   const menuRow = (guest, label) => guest.locator('.menu[role="menu"] .menu-item', { hasText: label });
+  /**
+   * Click a control of the stand-alone Profiles window that makes the window
+   * close itself (it closes as soon as main has answered the page). Playwright
+   * is sometimes still finishing the click when the page goes away and then
+   * rejects it although it was delivered; only that is accepted here, and the
+   * caller goes on to wait for what the click was for.
+   */
+  const clickClosing = async (page, locator) => {
+    try {
+      await locator.click();
+    } catch (err) {
+      if (!page.isClosed()) throw err;
+    }
+  };
   const toastText = (guest) => guest.evaluate(() => { const node = document.querySelector('.toast .toast-text'); return node ? node.textContent : ''; });
   const waitToast = (guest, textWanted, timeout) => waitFor(async () => (await toastText(guest)) === textWanted, 'the toast ' + JSON.stringify(textWanted), { timeout: timeout || 10000 });
   const dialogTitle = (guest) => guest.evaluate(() => { const node = document.querySelector('dialog[open] .dialog-title'); return node ? node.textContent : null; });
@@ -977,8 +997,9 @@ module.exports.run = async function run(env) {
     }
     // choosing a profile focuses its window and closes the Profiles window
     const windowsBefore = await windowCount();
-    await card(picker, 'Personal').locator('.profile-card-footer .btn').click();
+    await clickClosing(picker, card(picker, 'Personal').locator('.profile-card-footer .btn'));
     await waitFor(() => picker.isClosed(), 'the Profiles window to close after choosing');
+    await profilesWindowGone();
     assertEqual(await windowCount(), windowsBefore - 1, 'no extra Personal window was opened');
   });
 
@@ -1120,7 +1141,7 @@ module.exports.run = async function run(env) {
     assertEqual(sourceBookmarksFile(), sourceBookmarksBefore, 'the source\'s bookmarks file is unchanged');
 
     // open the clone from the toast
-    await picker.locator('.toast .toast-action').click();
+    await clickClosing(picker, picker.locator('.toast .toast-action'));
     copy = await d.windowOf('Personal copy');
     await waitFor(() => picker.isClosed(), 'the Profiles window to close after opening the clone');
     assertEqual((await chipState(copy)).accent, 'storm', 'the clone\'s window has its colour');
@@ -1288,9 +1309,10 @@ module.exports.run = async function run(env) {
     assert(!onDisk('Partitions', 'nimbus-' + ids.short), 'and the other deleted profile\'s');
     assert(onDisk('Partitions', 'nimbus-' + ids.work) && onDisk('Partitions', 'nimbus-' + ids.copy) && onDisk('Partitions', 'nimbus'), 'the partitions of existing profiles are kept');
     // keyboard: Enter on the focused Open button would open the last used profile; pick Studio with a click instead
-    await card(picker, 'Studio').locator('.profile-card-footer .btn').click();
+    await clickClosing(picker, card(picker, 'Studio').locator('.profile-card-footer .btn'));
     work = await d.windowOf('Studio');
     await waitFor(() => picker.isClosed(), 'the Profiles window to close');
+    await profilesWindowGone();
     assertEqual(await windowCount(), 1, 'one window: Studio\'s');
     ui = work;
     d = makeDriver(app, ui);

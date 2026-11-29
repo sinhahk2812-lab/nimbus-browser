@@ -26,7 +26,22 @@ const results = [];
 const problems = [];
 const scratchDirs = [];
 
+// NIMBUS_E2E_ONLY=profiles,passwords runs only those parts of the suite (to
+// loop one part while chasing an intermittent failure). The parts are: unit,
+// core, profiles, passwords, regressions, extensions. The app is still
+// launched the same way; steps of the other parts are skipped, not counted.
+// The profiles part checks data the core part created, so core runs with it.
+const GROUPS = ['unit', 'core', 'profiles', 'passwords', 'regressions', 'extensions'];
+const only = String(process.env.NIMBUS_E2E_ONLY || '').split(',').map((name) => name.trim()).filter(Boolean);
+for (const name of only) {
+  if (GROUPS.indexOf(name) === -1) throw new Error('NIMBUS_E2E_ONLY: unknown part ' + JSON.stringify(name) + ' (parts: ' + GROUPS.join(', ') + ')');
+}
+if (only.indexOf('profiles') !== -1 && only.indexOf('core') === -1) only.unshift('core');
+const wants = (group) => !only.length || only.indexOf(group) !== -1;
+let group = 'unit';
+
 async function step(name, fn) {
+  if (!wants(group)) return;
   const started = Date.now();
   try {
     await fn();
@@ -103,7 +118,7 @@ async function main() {
   await step('profiles: registry, migration and house-keeping rules (plain Node, no app)', async () => {
     profileSteps.unitChecks(scratchDirs);
   });
-  await profileSteps.migrationRun({ step, launch, makeDriver, problems, scratchDirs });
+  if (wants('unit')) await profileSteps.migrationRun({ step, launch, makeDriver, problems, scratchDirs });
   await step('passwords: csv.js and vault.js rules — parsing, exact-origin matching, encryption at rest, import and export (plain Node, no app)', async () => {
     await passwordSteps.unitChecks(scratchDirs);
   });
@@ -112,10 +127,11 @@ async function main() {
     await extensionSteps.unitChecks(scratchDirs);
   });
 
+  group = 'core';
   let lateServer = null;
-  let session = await launch({ userDataDir, problems });
-  let { app, ui } = session;
-  let d = makeDriver(app, ui);
+  let session = wants('core') ? await launch({ userDataDir, problems }) : null;
+  let { app, ui } = session || {};
+  let d = session ? makeDriver(app, ui) : null;
 
   /** A point inside the page area, in window coordinates (clicks there go to the active tab's page). */
   const contentPoint = () => ui.evaluate(() => {
@@ -1473,12 +1489,14 @@ async function main() {
   });
 
   server.releaseSlow();
-  await session.close();
+  if (wants('core')) {
+    await session.close();
 
-  session = await launch({ userDataDir, problems });
-  app = session.app;
-  ui = session.ui;
-  d = makeDriver(app, ui);
+    session = await launch({ userDataDir, problems });
+    app = session.app;
+    ui = session.ui;
+    d = makeDriver(app, ui);
+  }
 
   await step('session: after a relaunch the tabs, pinned state and active tab are restored', async () => {
     assert(expectedSession, 'the previous step prepared a session');
@@ -1528,24 +1546,28 @@ async function main() {
   /* ======================================================================
    * 18. Profiles and profile cloning (test/profiles.e2e.js)
    * ==================================================================== */
-  session = await profileSteps.run({ step, session, launch, makeDriver, userDataDir, downloadDir, server, base, problems });
+  group = 'profiles';
+  if (wants('profiles')) session = await profileSteps.run({ step, session, launch, makeDriver, userDataDir, downloadDir, server, base, problems });
 
-  await session.close();
+  if (session) await session.close();
 
   /* ======================================================================
    * 19. Password manager (test/passwords.e2e.js)
    * ==================================================================== */
-  await passwordSteps.run({ step, launch, makeDriver, problems, scratchDirs });
+  group = 'passwords';
+  if (wants('passwords')) await passwordSteps.run({ step, launch, makeDriver, problems, scratchDirs });
 
   /* ======================================================================
    * 19b. Real key presses, drag cancelling, sites without a favicon (test/regressions.e2e.js)
    * ==================================================================== */
-  await regressionSteps.run({ step, launch, makeDriver, problems, scratchDirs });
+  group = 'regressions';
+  if (wants('regressions')) await regressionSteps.run({ step, launch, makeDriver, problems, scratchDirs });
 
   /* ======================================================================
    * 19c. Extensions (test/extensions.e2e.js)
    * ==================================================================== */
-  await extensionSteps.run({ step, launch, makeDriver, problems, scratchDirs });
+  group = 'extensions';
+  if (wants('extensions')) await extensionSteps.run({ step, launch, makeDriver, problems, scratchDirs });
 
   await server.close();
   if (lateServer) await lateServer.close();
@@ -1553,6 +1575,7 @@ async function main() {
   /* ======================================================================
    * 20. Nothing may have logged an error anywhere
    * ==================================================================== */
+  group = only.length ? only[0] : 'core';
   await step('no console errors, page errors or uncaught exceptions in main, the browser UI or any internal page', async () => {
     if (problems.length) {
       console.log('\n  Problems collected during the run:');
