@@ -576,6 +576,13 @@ async function main() {
     assertEqual(row[0].title, 'Nimbus Test Home', 'row title');
     assertEqual(row[0].href, base + '/', 'row link');
     assertEqual(row[0].meta, hostLabel, 'row shows the clean URL');
+    // its icon is the data: URL main fetched; the page loads nothing over http(s) itself
+    const rowIcon = await waitFor(() => page.evaluate(() => {
+      const img = document.querySelector('.bm-row .favicon img');
+      return img && img.complete && img.naturalWidth ? img.src.slice(0, 22) : null;
+    }), 'the icon of the bookmark row');
+    assertEqual(rowIcon, 'data:image/png;base64,', 'bookmark row icon source');
+    assertEqual(JSON.stringify(await page.evaluate(() => performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => /^https?:/i.test(name)))), '[]', 'http(s) loads of the bookmarks page');
     // clicking the chip opens the bookmark in the current tab
     await ui.locator('#bookmarks-bar .bm-chip').click();
     await d.waitForActive(base + '/');
@@ -615,6 +622,13 @@ async function main() {
     }), 'history rows');
     assertEqual(rows.length, entries.length, 'one row per history entry');
     assert(rows.some((row) => row.title === 'Nimbus Test Home' && row.href === base + '/' && row.host === hostLabel), 'the home page row', rows);
+    // site icons are data: URLs fetched by main; the page loads nothing over http(s) itself
+    const rowIcons = await waitFor(() => page.evaluate(() => {
+      const list = Array.from(document.querySelectorAll('.history-row .favicon img'));
+      return list.length && list.every((img) => img.complete && img.naturalWidth) ? list.map((img) => img.src.slice(0, 22)) : null;
+    }), 'the icons of the history rows');
+    assert(rowIcons.every((src) => src === 'data:image/png;base64,'), 'history row icon sources', rowIcons);
+    assertEqual(JSON.stringify(await page.evaluate(() => performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => /^https?:/i.test(name)))), '[]', 'http(s) loads of the history page');
     assert(/^Today · /.test(await text(page, '.day-heading h2')), 'group heading starts with Today', await text(page, '.day-heading h2'));
     // layout: the "Delete day" label ends at the card's edge, and the header actions sit beside the title, right-aligned with the cards
     const layout = await page.evaluate(() => {
@@ -1268,6 +1282,12 @@ async function main() {
     const phistory = await pd.waitForActive('nimbus://history/', pui);
     assertEqual(await visible(phistory, '#private-banner'), true, 'the private banner on the history page');
     assert(/aren't added to history/.test(await text(phistory, '#private-banner')), 'banner copy');
+    // its site icons come from main too (fetched through the window's in-memory session)
+    const privateIcons = await waitFor(() => phistory.evaluate(() => {
+      const list = Array.from(document.querySelectorAll('.history-row .favicon img'));
+      return list.length && list.every((img) => img.complete && img.naturalWidth) ? list.map((img) => img.src.slice(0, 22)) : null;
+    }), 'the icons of the history rows in the private window');
+    assert(privateIcons.every((src) => src === 'data:image/png;base64,'), 'history row icon sources in the private window', privateIcons);
     // no session is saved from a private window
     await sleep(1200);
     let sessionOnDisk = '';

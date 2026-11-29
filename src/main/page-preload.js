@@ -159,6 +159,11 @@ if (location.protocol === 'nimbus:' && isTopFrame()) {
         search: invoke('suggest:search')
       },
 
+      // Site icons as data: URLs (main fetches them; the page never does).
+      favicons: {
+        resolveAll: invoke('favicons:resolveAll')
+      },
+
       shortcuts: {
         list: invoke('shortcuts:list'),
         save: invoke('shortcuts:save')

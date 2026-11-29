@@ -396,10 +396,12 @@ function create(ctx) {
       return ctx.suggest.search(runtimeOf(caller), query);
     });
 
-    /* ---- favicons (browser UI only) ------------------------------------ */
+    /* ---- favicons ------------------------------------------------------ */
     // Fetched by main through the window's own tab session; the answer is a
-    // data: URL, or '' when the address holds no usable image.
+    // data: URL, or '' when the address holds no usable image. The browser UI
+    // asks for one icon at a time, an internal page for a list of them.
     handle('favicons:resolve', CHROME, (caller, url) => ctx.favicons.resolve(caller.record.session, url));
+    handle('favicons:resolveAll', PAGE, (caller, list) => ctx.favicons.resolveAll(caller.record.session, list));
 
     /* ---- clear browsing data ------------------------------------------ */
     handle('data:clear', BOTH, async (caller, options) => {
@@ -420,7 +422,10 @@ function create(ctx) {
         await ses.clearCodeCaches({}).catch(() => {});
         await ses.clearHostResolverCache().catch(() => {});
         ctx.favicons.forget(ses);
-        // Favicons shown by the browser UI of every profile live here.
+        // The browser UI of every profile runs in the default session. It no
+        // longer loads site icons itself (favicons.js keeps them in memory, per
+        // tab session, dropped just above); this clears what an older version
+        // left there.
         await session.defaultSession.clearCache().catch(() => {});
       }
       return { ok: true };

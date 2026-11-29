@@ -156,7 +156,8 @@ function create(ctx) {
       additionalArguments: isPrivate ? [PRIVATE_FLAG] : []
     };
     // A private window's chrome UI lives in the same in-memory partition as its
-    // tabs, so favicons it loads never touch disk.
+    // tabs, so nothing its UI keeps touches disk. (Site icons are not loaded by
+    // the UI at all: main fetches them through this same session, favicons.js.)
     if (isPrivate) webPreferences.partition = partition;
 
     const win = new BrowserWindow(Object.assign({

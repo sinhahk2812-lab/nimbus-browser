@@ -49,7 +49,7 @@ const MIME = {
 // Same policy the pages declare in their own <meta>; sent as a header too so a
 // page that forgets the tag is still confined.
 const PAGE_CSP = "default-src 'none'; script-src nimbus:; style-src nimbus: 'unsafe-inline'; " +
-  "img-src nimbus: data: blob: https: http:; font-src nimbus:; connect-src 'none'";
+  "img-src nimbus: data: blob:; font-src nimbus:; connect-src 'none'";
 
 /** Must run before app 'ready'. */
 function registerScheme() {

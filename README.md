@@ -485,7 +485,7 @@ src/
     context-menu.js  native context menus
     app-menu.js      application menu and keyboard shortcuts
     suggest.js       search suggestions
-    favicons.js      site icons for the browser UI, fetched through the tab's session
+    favicons.js      site icons for the browser UI and internal pages, fetched through the tab's session
     urls.js          URL helpers
     preload.js       preload of the browser UI (window.nimbus)
     page-preload.js  preload of tabs (window.nimbusPage on nimbus:// pages only;

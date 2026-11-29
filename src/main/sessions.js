@@ -122,7 +122,8 @@ function create(ctx) {
 
   /**
    * Settings of the profile a session belongs to. The default session serves
-   * the browser UI of several profiles (favicons only): it has none.
+   * the browser UI of several profiles (its own files only; site icons are
+   * fetched by main through the tab sessions, see favicons.js): it has none.
    */
   function settingsOf(info) {
     const runtime = info.profileId ? ctx.profiles.runtime(info.profileId) : null;

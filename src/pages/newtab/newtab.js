@@ -160,15 +160,18 @@
 
   function buildPlate(tile) {
     var plate = el('span', { class: 'nt-plate', 'aria-hidden': 'true' });
-    var src = kit.safeImageUrl(tile.favicon);
-    if (!src) {
+    if (!kit.safeImageUrl(tile.favicon)) {
       letterPlate(plate, tile);
       return plate;
     }
-    var img = el('img', { alt: '', width: 24, height: 24, decoding: 'async', referrerpolicy: 'no-referrer' });
+    var img = el('img', { alt: '', width: 24, height: 24, decoding: 'async' });
     img.addEventListener('error', function () { letterPlate(plate, tile); }, { once: true });
-    img.src = src;
     plate.appendChild(img);
+    /* the icon comes from main as a data: URL; the page never loads the site's address */
+    kit.faviconSource(tile.favicon, function (usable) {
+      if (usable) img.src = usable;
+      else letterPlate(plate, tile);
+    });
     return plate;
   }
 

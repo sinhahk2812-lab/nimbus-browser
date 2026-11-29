@@ -1,14 +1,14 @@
 'use strict';
 
 /**
- * Favicons for the browser UI.
+ * Favicons for the browser UI and the internal pages (nimbus://).
  *
  * A page only names its icon (and Chromium guesses /favicon.ico when it names
- * none), so the address may not exist. The browser UI therefore never loads
- * an icon address itself: the main process fetches it through the session of
- * the tab that reported it (the profile's own, or a private window's
- * in-memory one), checks that it really is a small image and hands over a
- * data: URL, or '' when there is nothing to show.
+ * none), so the address may not exist. Neither the browser UI nor an internal
+ * page therefore loads an icon address itself: the main process fetches it
+ * through the tab session of the asking window (the profile's own, or a
+ * private window's in-memory one), checks that it really is a small image and
+ * hands over a data: URL, or '' when there is nothing to show.
  *
  * Results are kept in memory only, per session, so nothing a private window
  * fetched outlives it or reaches another profile.
@@ -23,6 +23,9 @@ const MAX_ENTRIES = 300;
 const MAX_CACHE_BYTES = 4 * 1024 * 1024;
 const FOUND_TTL_MS = 60 * 60 * 1000;
 const MISSING_TTL_MS = 5 * 60 * 1000;
+// A list asked for in one go (an internal page with many rows).
+const MAX_BATCH = 100;
+const BATCH_PARALLEL = 6;
 
 /** The image type of `bytes` by its signature, or '' (SVG is text and is taken from the header). */
 function sniff(bytes) {
@@ -156,12 +159,42 @@ function create() {
     return work;
   }
 
+  /**
+   * Several icons in one call, for a page that lists many sites: the answers
+   * in the order asked ('' for anything unusable), a few fetches at a time.
+   * Never rejects.
+   * @param {Electron.Session} ses
+   * @param {string[]} list at most MAX_BATCH addresses are looked at
+   * @returns {Promise<string[]>}
+   */
+  async function resolveAll(ses, list) {
+    if (!Array.isArray(list)) return [];
+    const wanted = list.slice(0, MAX_BATCH);
+    const out = wanted.map(() => '');
+    const distinct = new Map();
+    wanted.forEach((url, index) => {
+      if (typeof url !== 'string' || !url) return;
+      if (distinct.has(url)) distinct.get(url).push(index);
+      else distinct.set(url, [index]);
+    });
+    const queue = Array.from(distinct.keys());
+    const worker = async () => {
+      while (queue.length) {
+        const url = queue.shift();
+        const data = await resolve(ses, url);
+        for (const index of distinct.get(url)) out[index] = data;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(BATCH_PARALLEL, queue.length) }, worker));
+    return out;
+  }
+
   /** Drop everything kept for a session (its cache was cleared, or a private window closed). */
   function forget(ses) {
     if (ses) caches.delete(ses);
   }
 
-  return { resolve, forget };
+  return { resolve, resolveAll, forget };
 }
 
-module.exports = { create, sniff };
+module.exports = { create, sniff, MAX_BATCH };

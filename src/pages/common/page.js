@@ -5,6 +5,7 @@
  *   api                     window.nimbusPage, or the standalone mock (mock.js)
  *   settings / onSettings   current Settings object and change subscription
  *   el, icon, favicon       DOM builders (text only; never HTML from data)
+ *   faviconSource           a site icon as a data: URL from main (never loaded by the page)
  *   resolveInput            DESIGN_SPEC 6.3.1, identical to the address bar
  *   format helpers          DESIGN_SPEC 10.7
  *   dialog, confirm, menu, toast, emptyState, loadingState, searchField,
@@ -161,10 +162,85 @@
     return OPENABLE.test(String(url || ''));
   }
 
-  /** Image sources we are willing to load for favicons. */
+  /** Icon addresses we know how to show (an http(s) one only through faviconSource). */
   function safeImageUrl(url) {
     var value = String(url || '');
     return /^(https?:|nimbus:|blob:|data:image\/)/i.test(value) ? value : '';
+  }
+
+  /* ---------- favicon sources ----------
+   * A site's icon address may not exist, and the pages' CSP lets no image in from the network.
+   * So a page never loads a remote icon itself: main fetches it through the window's own tab
+   * session and answers with a data: URL, or '' when there is no usable image.
+   * faviconSource(url, done) calls done(usableSrc or '') — at once when the answer is known.
+   * Rows built in the same turn are asked for in one call, each address once. */
+  var FAVICON_BATCH = 100;   // main looks at no more per call (favicons.js MAX_BATCH)
+  var FAVICON_KEPT = 300;
+  var faviconData = {};
+  var faviconKeys = [];
+  var faviconWaiting = {};
+  var faviconQueue = [];
+  var faviconTimer = 0;
+  var faviconAsking = false;
+
+  function faviconSettle(url, data) {
+    var value = typeof data === 'string' && /^data:image\//i.test(data) ? data : '';
+    var waiting = faviconWaiting[url] || [];
+    delete faviconWaiting[url];
+    if (value && !Object.prototype.hasOwnProperty.call(faviconData, url)) {
+      /* misses are not kept here: main remembers them for a while and then looks again */
+      faviconData[url] = value;
+      faviconKeys.push(url);
+      if (faviconKeys.length > FAVICON_KEPT) delete faviconData[faviconKeys.shift()];
+    }
+    waiting.forEach(function (done) {
+      done(value);
+    });
+  }
+
+  function faviconFlush() {
+    faviconTimer = 0;
+    /* one call at a time: the rest of a long list waits for the answer */
+    if (faviconAsking) return;
+    var batch = faviconQueue.splice(0, FAVICON_BATCH);
+    if (!batch.length) return;
+    faviconAsking = true;
+    var asked;
+    try {
+      asked = Promise.resolve(api.favicons.resolveAll(batch));
+    } catch (err) {
+      asked = Promise.resolve([]);
+    }
+    asked.catch(function () { return []; }).then(function (list) {
+      faviconAsking = false;
+      batch.forEach(function (url, index) {
+        faviconSettle(url, Array.isArray(list) ? list[index] : '');
+      });
+      if (faviconQueue.length && !faviconTimer) faviconTimer = setTimeout(faviconFlush, 0);
+    });
+  }
+
+  function faviconSource(url, done) {
+    var src = safeImageUrl(url);
+    if (!/^https?:/i.test(src)) {
+      done(src);
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(faviconData, src)) {
+      done(faviconData[src]);
+      return;
+    }
+    if (!api || !api.favicons || typeof api.favicons.resolveAll !== 'function') {
+      done('');
+      return;
+    }
+    if (faviconWaiting[src]) {
+      faviconWaiting[src].push(done);
+      return;
+    }
+    faviconWaiting[src] = [done];
+    faviconQueue.push(src);
+    if (!faviconTimer) faviconTimer = setTimeout(faviconFlush, 0);
   }
 
   function openUrl(url, options) {
@@ -377,17 +453,21 @@
     var px = size || 16;
     var holder = el('span', { class: 'favicon' });
     var fallback = fallbackIcon || 'globe';
-    var src = safeImageUrl(url);
-    if (!src) {
+    function useFallback() {
       holder.innerHTML = window.nimbusIcon(fallback, px);
+    }
+    if (!safeImageUrl(url)) {
+      useFallback();
       return holder;
     }
-    var img = el('img', { alt: '', width: px, height: px, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
-    img.addEventListener('error', function () {
-      holder.innerHTML = window.nimbusIcon(fallback, px);
-    }, { once: true });
-    img.src = src;
+    var img = el('img', { alt: '', width: px, height: px, decoding: 'async' });
+    img.addEventListener('error', useFallback, { once: true });
     holder.appendChild(img);
+    /* never the site's address itself: see faviconSource */
+    faviconSource(url, function (usable) {
+      if (usable) img.src = usable;
+      else useFallback();
+    });
     return holder;
   }
 
@@ -1138,6 +1218,7 @@
     normalizeUrl: normalizeUrl,
     isOpenable: isOpenable,
     safeImageUrl: safeImageUrl,
+    faviconSource: faviconSource,
     openUrl: openUrl,
     link: link,
     resolveInput: resolveInput,

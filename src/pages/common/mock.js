@@ -826,6 +826,15 @@
       search: function () { return later([]); }
     },
 
+    // Inside Nimbus main fetches site icons and answers with data: URLs. There is
+    // no main process here and the page must not load them itself: none is found
+    // (the mock data carries its icons as data: URLs, which need no lookup).
+    favicons: {
+      resolveAll: function (list) {
+        return later((Array.isArray(list) ? list : []).map(function () { return ''; }));
+      }
+    },
+
     shortcuts: {
       list: function () { return later(shortcuts); },
       save: function (list) {

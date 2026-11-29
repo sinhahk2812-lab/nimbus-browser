@@ -25,14 +25,17 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 
 /**
  * A site whose pages name no icon and which has no /favicon.ico (404), plus
- * one page (/with-icon) that names a real one.
+ * one page (/with-icon) that names a real one. /bm-icon.png is a real icon no
+ * page names (a bookmark does); `fetches` keeps how each path was asked for.
  */
 async function startSite() {
   const requests = [];
+  const fetches = [];
   const sockets = new Set();
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     requests.push(url.pathname);
+    fetches.push({ path: url.pathname, dest: req.headers['sec-fetch-dest'] || '', referer: req.headers.referer || '' });
     const html = (title, head) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + title + '</title>' + (head || '') +
@@ -41,7 +44,7 @@ async function startSite() {
     const named = /^\/plain\/([a-z]+)$/.exec(url.pathname);
     if (named) html('Plain ' + named[1]);
     else if (url.pathname === '/with-icon') html('With icon', '<link rel="icon" type="image/png" href="/icon.png">');
-    else if (url.pathname === '/icon.png') {
+    else if (url.pathname === '/icon.png' || url.pathname === '/bm-icon.png') {
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
       res.end(PIXEL);
     } else {
@@ -60,6 +63,7 @@ async function startSite() {
   return {
     base: 'http://127.0.0.1:' + server.address().port,
     requests,
+    fetches,
     close() {
       for (const socket of sockets) socket.destroy();
       return new Promise((resolve) => server.close(() => resolve()));
@@ -225,6 +229,105 @@ async function run(options) {
     assertEqual(JSON.stringify(await order('#bookmarks-bar .bm-chip')), JSON.stringify(chips), 'chip order after Escape during a drag');
     const stored = await ui.evaluate(() => window.nimbus.bookmarks.list().then((nodes) => nodes.filter((n) => n.parentId === 'bar').sort((a, b) => a.index - b.index).map((n) => n.title)));
     assertEqual(JSON.stringify(stored), JSON.stringify(['Chip alpha', 'Chip beta', 'Chip gamma']), 'bookmark order in the store');
+  });
+
+  /* ------------------------------------------------- icons on internal pages */
+  await step('favicons: internal pages show site icons from data: URLs, ask the network for no image and log nothing when an icon is missing', async () => {
+    const before = (await d.tabs()).map((t) => t.id);
+    const backTo = (await d.activeTab()).id;
+    await ui.evaluate(async (origin) => {
+      await window.nimbus.bookmarks.add({ url: origin + '/plain/real', title: 'Icon real', favicon: origin + '/bm-icon.png', parentId: 'other' });
+      await window.nimbus.bookmarks.add({ url: origin + '/plain/gone', title: 'Icon gone', favicon: origin + '/bm-missing.png', parentId: 'other' });
+      await window.nimbus.bookmarks.add({ url: origin + '/plain/none', title: 'Icon none', favicon: '', parentId: 'other' });
+    }, base);
+
+    /** Every icon holder under `selector`: what it shows once it has settled (null while an <img> is still empty). */
+    const icons = (page, selector) => page.evaluate((sel) => {
+      const out = [];
+      for (const row of document.querySelectorAll(sel)) {
+        const holder = row.querySelector('.favicon, .nt-plate');
+        if (!holder) continue;
+        const img = holder.querySelector('img');
+        if (img && !(img.complete && img.naturalWidth)) return null;
+        out.push({ label: row.textContent, kind: img ? 'img' : holder.querySelector('svg') ? 'glyph' : 'letter', src: img ? img.src.slice(0, 22) : '' });
+      }
+      return out.length ? out : null;
+    }, selector);
+    /** What the document itself loaded, or still points an image at, over http(s). */
+    const remote = (page) => page.evaluate(() => ({
+      loaded: performance.getEntriesByType('resource').map((entry) => entry.name).filter((name) => /^https?:/i.test(name)),
+      images: Array.from(document.images).map((img) => img.getAttribute('src') || '').filter((src) => /^https?:/i.test(src)),
+      policy: document.querySelector('meta[http-equiv="Content-Security-Policy"]').content.replace(/^.*?(img-src[^;]*).*$/, '$1')
+    }));
+    const clean = JSON.stringify({ loaded: [], images: [], policy: 'img-src nimbus: data: blob:' });
+    // Every request of a nimbus:// document from here on, watched from its first byte.
+    const pageRequests = [];
+    const note = (request) => {
+      let from = '';
+      try {
+        from = request.frame().url();
+      } catch (err) {
+        from = '';
+      }
+      if (/^nimbus:/i.test(request.url()) || /^nimbus:/i.test(from)) pageRequests.push({ from, type: request.resourceType(), url: request.url() });
+    };
+    app.context().on('request', note);
+    const requestsOf = (host) => pageRequests.filter((entry) => entry.from.indexOf('nimbus://' + host + '/') === 0 || entry.url.indexOf('nimbus://' + host + '/') === 0);
+    const overHttp = (host) => requestsOf(host).filter((entry) => /^https?:/i.test(entry.url));
+
+    await ui.locator('#new-tab-btn').click();
+    await d.waitForActive('nimbus://newtab/');
+
+    // History: /with-icon was recorded with its icon address; the /plain pages have none.
+    const history = await d.go('nimbus://history/');
+    assertEqual(await history.evaluate(() => typeof window.NimbusMockPage), 'undefined', 'history page uses the real API');
+    const historyShown = () => waitFor(() => icons(history, '.history-row'), 'the icons of the history rows');
+    const historyIcons = await historyShown();
+    const withIcon = historyIcons.filter((icon) => /With icon/.test(icon.label));
+    assert(withIcon.length >= 1 && withIcon.every((icon) => icon.kind === 'img' && icon.src === 'data:image/png;base64,'), 'the history row of a site with an icon shows it from a data: URL', historyIcons);
+    const plain = historyIcons.filter((icon) => /Plain /.test(icon.label));
+    assert(plain.length >= 1 && plain.every((icon) => icon.kind === 'glyph'), 'history rows of pages without an icon show the globe glyph', historyIcons);
+    assertEqual(JSON.stringify(await remote(history)), clean, 'http(s) loads of the history page');
+    assert(requestsOf('history').some((entry) => /^nimbus:\/\/history\/history\.js/.test(entry.url)), 'the requests of the history page are being watched', pageRequests);
+    assertEqual(JSON.stringify(overHttp('history')), '[]', 'http(s) requests of the history page');
+
+    // Bookmarks: one real icon, one address that answers 404, one bookmark without an icon.
+    const bookmarks = await d.go('nimbus://bookmarks/');
+    const bookmarksShown = async () => {
+      await bookmarks.locator('.bm-tree-folder[data-id="other"]').click();
+      return waitFor(async () => {
+        const list = await icons(bookmarks, '.bm-row');
+        return list && list.length === 3 && list.every((icon) => /^Icon /.test(icon.label)) ? list : null;
+      }, 'the icons of the three bookmark rows');
+    };
+    const bookmarkIcons = await bookmarksShown();
+    const iconOf = (word) => bookmarkIcons.find((icon) => icon.label.indexOf('Icon ' + word) === 0);
+    assertEqual(JSON.stringify([iconOf('real').kind, iconOf('real').src]), JSON.stringify(['img', 'data:image/png;base64,']), 'a bookmark with an icon shows it from a data: URL');
+    assertEqual(iconOf('gone').kind, 'glyph', 'a bookmark whose icon address answers 404 shows the globe glyph');
+    assertEqual(iconOf('none').kind, 'glyph', 'a bookmark without an icon shows the globe glyph');
+    assertEqual(JSON.stringify(await remote(bookmarks)), clean, 'http(s) loads of the bookmarks page');
+    assert(requestsOf('bookmarks').some((entry) => /^nimbus:\/\/bookmarks\/bookmarks\.js/.test(entry.url)), 'the requests of the bookmarks page are being watched', pageRequests);
+    assertEqual(JSON.stringify(overHttp('bookmarks')), '[]', 'http(s) requests of the bookmarks page');
+
+    // The new tab page (top sites) follows the same rule.
+    const newtab = await d.go('nimbus://newtab/');
+    await waitFor(() => newtab.evaluate(() => document.querySelectorAll('.nt-tile').length > 0), 'tiles on the new tab page');
+    await sleep(400);
+    assertEqual(JSON.stringify(await remote(newtab)), clean, 'http(s) loads of the new tab page');
+    assertEqual(JSON.stringify(overHttp('newtab')), '[]', 'http(s) requests of the new tab page');
+    app.context().off('request', note);
+
+    // The icons were asked for by main (once each: the pages share its answers), never as an image of a document.
+    const asked = (path) => site.fetches.filter((entry) => entry.path === path);
+    assertEqual(asked('/bm-icon.png').length, 1, 'requests for the bookmark icon');
+    assertEqual(asked('/bm-missing.png').length, 1, 'requests for the missing bookmark icon');
+    assertEqual(JSON.stringify(site.fetches.filter((entry) => /^\/bm-/.test(entry.path) && (entry.dest === 'image' || entry.referer))), '[]', 'bookmark icons requested as an image or with a referrer');
+
+    await ui.evaluate(() => window.NB.tabs.close(window.NB.tabs.activeId, { silent: true }));
+    await ui.evaluate((id) => window.NB.tabs.activate(id), backTo);
+    assertEqual(JSON.stringify((await d.tabs()).map((t) => t.id)), JSON.stringify(before), 'the tabs are as they were');
+    await session.drainMainErrors();
+    assertEqual(JSON.stringify(seen), '[]', 'console errors, page errors and main-process errors after showing icons on internal pages');
   });
 
   /* ---------------------------------------------------------------- bug 1 */
