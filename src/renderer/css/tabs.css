@@ -336,9 +336,6 @@ html[data-fullscreen="true"] #tabstrip {
 .tab[data-narrow]:not([aria-selected="true"]) .tab-close {
   display: none;
 }
-.tab[data-narrow][aria-selected="true"] .tab-icon {
-  display: none;
-}
 
 /* pinned */
 .tab[data-pinned] {
@@ -357,6 +354,10 @@ html[data-fullscreen="true"] #tabstrip {
 html[data-density="compact"] .tab[data-pinned] .tab-icon,
 html[data-density="compact"] .tab[data-pinned] .tab-audio {
   translate: 0 -1px;
+}
+/* ...and the keel sits one pixel lower, so the gap under the icon is the 2 px of comfortable density */
+html[data-density="compact"] .tab[data-pinned]::after {
+  bottom: var(--space-half);
 }
 .tab[data-pinned][data-audible] .tab-icon,
 .tab[data-pinned][data-muted] .tab-icon {

@@ -616,6 +616,16 @@ async function main() {
     assertEqual(rows.length, entries.length, 'one row per history entry');
     assert(rows.some((row) => row.title === 'Nimbus Test Home' && row.href === base + '/' && row.host === hostLabel), 'the home page row', rows);
     assert(/^Today · /.test(await text(page, '.day-heading h2')), 'group heading starts with Today', await text(page, '.day-heading h2'));
+    // layout: the "Delete day" label ends at the card's edge, and the header actions sit beside the title, right-aligned with the cards
+    const layout = await page.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector('.day-heading .btn-ghost'));
+      const card = document.querySelector('#groups .card').getBoundingClientRect();
+      const title = document.querySelector('.page-header h1').getBoundingClientRect();
+      const actions = document.getElementById('actions').getBoundingClientRect();
+      return { label: Math.round(range.getBoundingClientRect().right - card.right), actions: Math.round(actions.right - card.right), sameRow: actions.top < title.bottom, titleLeft: Math.round(title.left - card.left) };
+    });
+    assert(Math.abs(layout.label) <= 1 && Math.abs(layout.actions) <= 1 && layout.sameRow && layout.titleLeft === 0, 'history header and day heading line up with the cards', layout);
 
     // search
     await page.locator('#search').fill('second');
@@ -1307,6 +1317,8 @@ async function main() {
     });
     const wide = await waitFor(async () => { const state = await inView(); return state.visible ? state : null; }, 'the active (last) tab to be scrolled into view');
     assertEqual(wide.width, 76, 'tabs shrink to --tab-min-w and no further');
+    assertEqual(await ui.evaluate(() => { const tab = window.NB.tabs.active().el; return tab.hasAttribute('data-narrow') + '/' + getComputedStyle(tab.querySelector('.tab-icon')).display + '/' + getComputedStyle(tab.querySelector('.tab-close')).display; }),
+      'true/flex/flex', 'a narrow active tab keeps its icon next to its close button');
     assert(wide.allTabsShown, 'the "Show all tabs" button appears');
     assert(wide.newTabInside && wide.dragWidth >= 48, 'the new-tab button and a 48 px drag area stay inside the strip', wide);
     assert(wide.stripRight <= wide.windowWidth - 100, 'the strip stops short of the window controls', wide);

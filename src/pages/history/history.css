@@ -38,6 +38,11 @@
   font-weight: var(--weight-semibold);
 }
 
+/* "Delete day": the label, not the button's padding, ends at the card's edge */
+.day-heading .btn-ghost {
+  margin-right: -10px;
+}
+
 .history-row {
   padding-left: var(--space-3);
 }

@@ -1200,9 +1200,9 @@
       if (sidebar.scrollWidth <= sidebar.clientWidth) return;
       var bar = sidebar.getBoundingClientRect();
       var item = currentNav.getBoundingClientRect();
-      // The logo is pinned to the left edge of the bar: links must clear it.
+      // The logo is pinned to the left edge of the bar: links must clear it and the 16 px fade beside it.
       var brand = sidebar.querySelector('.brand');
-      var left = (brand ? brand.getBoundingClientRect().right : bar.left) + 4;
+      var left = (brand ? brand.getBoundingClientRect().right : bar.left) + 16;
       if (item.right > bar.right - 8) sidebar.scrollLeft += item.right - bar.right + 8;
       else if (item.left < left) sidebar.scrollLeft -= left - item.left;
     };
@@ -1218,5 +1218,14 @@
     };
     new ResizeObserver(publish).observe(header);
     publish();
+  }
+  // ...and the header shows its lower edge while content is scrolled under it.
+  if (header) {
+    var markScrolled = function () {
+      if (window.scrollY > 0) document.documentElement.setAttribute('data-scrolled', '');
+      else document.documentElement.removeAttribute('data-scrolled');
+    };
+    window.addEventListener('scroll', markScrolled, { passive: true });
+    markScrolled();
   }
 })();

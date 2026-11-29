@@ -214,9 +214,35 @@ button:disabled {
   /* As wide as the content column, so the header actions line up with the cards below. */
   max-width: calc(var(--page-content-max) + 2 * var(--page-pad-x));
   background: var(--surface-page);
+  /* the actions lay themselves out by the room the header has, not by the window (see below) */
+  container: page-header / inline-size;
 }
 
+/* Content scrolls under the sticky header: a hairline, as wide as the cards, marks the edge. */
+.page-header::after {
+  content: "";
+  position: absolute;
+  right: var(--page-pad-x);
+  bottom: 0;
+  left: var(--page-pad-x);
+  height: 1px;
+  background-color: var(--border-subtle);
+  opacity: 0;
+  transition: opacity var(--dur-instant) linear;
+  pointer-events: none;
+}
+
+html[data-scrolled] .page-header::after {
+  opacity: 1;
+}
+
+/* As tall as a control, so the title sits at the same height with and without actions beside it.
+   The auto margin (not one on the actions) keeps actions that wrap below the title left-aligned. */
 .page-header h1 {
+  display: flex;
+  align-items: center;
+  min-height: var(--input-h);
+  margin-right: auto;
   font-size: var(--text-2xl);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
@@ -227,7 +253,19 @@ button:disabled {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-left: auto;
+}
+
+/* A header too narrow for title and actions side by side (a narrow window, or a medium one
+   with the sidebar showing): the actions take a row of their own and the search field flexes. */
+@container page-header (max-width: 600px) {
+  .page-actions {
+    flex: 1 1 100%;
+  }
+
+  .page-actions .search-field {
+    flex: 1 1 160px;
+    width: auto;
+  }
 }
 
 .page-body {
@@ -255,7 +293,7 @@ button:disabled {
     gap: var(--space-2);
     width: auto;
     height: 48px;
-    padding: 0 var(--space-2) 0 0;
+    padding: 0 var(--page-pad-x) 0 0;
     overflow-x: auto;
     overflow-y: hidden;
     border-right: 0;
@@ -279,6 +317,18 @@ button:disabled {
     padding: 0 var(--space-1) 0 var(--space-3);
     border-radius: 0;
     background: var(--surface-page);
+  }
+
+  /* links fade out as they pass under the logo instead of being cut mid-glyph */
+  .brand::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 100%;
+    width: var(--space-4);
+    background: linear-gradient(to right, var(--surface-page), transparent);
+    pointer-events: none;
   }
 
   .brand .wordmark {
@@ -307,16 +357,6 @@ button:disabled {
   .page-header {
     padding-top: var(--space-4);
     padding-bottom: var(--space-3);
-  }
-
-  .page-actions {
-    flex: 1 1 100%;
-    margin-left: 0;
-  }
-
-  .page-actions .search-field {
-    flex: 1 1 200px;
-    width: auto;
   }
 }
 

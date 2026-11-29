@@ -3,8 +3,9 @@
 .err-column {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
+  text-align: center;
   width: min(520px, 100% - 48px);
   margin: 0 auto;
   padding: clamp(64px, 18vh, 180px) 0 var(--space-12);
@@ -56,6 +57,7 @@
   font-size: var(--text-sm);
   cursor: pointer;
   width: fit-content;
+  margin: 0 auto;
 }
 
 .err-details summary:hover {
@@ -70,5 +72,6 @@
   background-color: var(--surface-sunken);
   color: var(--text-primary);
   overflow-wrap: anywhere;
+  text-align: left;
   white-space: pre-wrap;
 }

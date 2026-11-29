@@ -6,7 +6,7 @@
   gap: var(--space-8);
   width: min(720px, calc(100% - 48px));
   margin: 0 auto;
-  padding: clamp(48px, 14vh, 140px) 0 var(--space-16);
+  padding: clamp(48px, 14vh, 140px) 0 var(--space-8);
 }
 
 /* ---------- clock and greeting ---------- */
@@ -157,11 +157,17 @@
   white-space: nowrap;
 }
 
+/* a badge on the top-left corner of the 48 px plate (the plate is centred, 12 px from the top) */
 .nt-tile-pin {
   position: absolute;
-  top: var(--space-2);
-  left: var(--space-2);
-  color: var(--text-tertiary);
+  top: calc(var(--space-3) - 6px);
+  left: calc(50% - 24px - 6px);
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background-color: var(--surface-page);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  color: var(--text-secondary);
   pointer-events: none;
 }
 
@@ -246,6 +252,25 @@
   position: fixed;
   right: var(--space-4);
   bottom: var(--space-4);
+}
+
+/* Too narrow for the button to stand clear of the column: it ends the page instead of floating over the tiles. */
+@media (max-width: 847.98px) {
+  body.newtab {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .nt-column {
+    flex: 1 0 auto;
+    padding-bottom: var(--space-4);
+  }
+
+  .nt-customise {
+    position: static;
+    align-self: flex-end;
+    margin: 0 var(--space-4) var(--space-4) 0;
+  }
 }
 
 /* ---------- private window ---------- */

@@ -25,8 +25,10 @@
   flex-wrap: wrap;
 }
 
+/* The text gives way down to 140 px before a control drops under it, so only a control that
+   really does not fit (the swatches in a narrow card) wraps. */
 .settings-row-text {
-  flex: 1 1 220px;
+  flex: 1 1 140px;
 }
 
 .settings-row-stack {
