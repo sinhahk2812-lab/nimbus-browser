@@ -41,7 +41,9 @@ const UI_EVENTS = {
   'command': 'nimbus:ui:command',
   'open-tab': 'nimbus:ui:open-tab',
   'fullscreen-changed': 'nimbus:ui:fullscreen-changed',
-  'maximize-changed': 'nimbus:ui:maximize-changed'
+  'maximize-changed': 'nimbus:ui:maximize-changed',
+  'tab-drag': 'nimbus:ui:tab-drag',
+  'tab-adopt': 'nimbus:ui:tab-adopt'
 };
 
 if (location.protocol === 'file:' && isTopFrame()) {
@@ -136,6 +138,17 @@ if (location.protocol === 'file:' && isTopFrame()) {
 
     menu: {
       popup: invoke('menu:popup')
+    },
+
+    // Moving a tab out of this window. Main decides where it goes: a new
+    // window of this window's profile, or the window under the pointer.
+    tabs: {
+      moveToNewWindow: invoke('tabs:moveToNewWindow'),
+      dragStart: invoke('tabs:dragStart'),
+      dragMove: invoke('tabs:dragMove'),
+      dragEnd: invoke('tabs:dragEnd'),
+      drop: invoke('tabs:drop'),
+      adopted: invoke('tabs:adopted')
     },
 
     // The profile is the window's own; main never takes it from a payload.

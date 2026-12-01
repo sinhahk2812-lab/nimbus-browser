@@ -151,6 +151,39 @@ npm start -- --user-data-dir=/path/to/folder
 
 To reset Nimbus completely, quit it and delete the data folder.
 
+## Moving a tab to another window
+
+- **From the menu:** right-click a tab → **Move tab to new window**. The row is
+  greyed out when the tab is the only one in its window. There is no keyboard
+  shortcut for it.
+- **By dragging:** drag a tab up or down out of the tab strip (about 16 px
+  past its edge) or sideways out of the window. The tab stays dimmed in its
+  place and a small copy of it follows the pointer while the pointer is over a
+  Nimbus window. Release it
+  - over empty space or over a page: the tab opens in a new window with the
+    pointer on its tab;
+  - on the tab strip of another Nimbus window: the tab is inserted where the
+    marker shows, and if it was its window's only tab that window closes.
+
+  Drag it back into its own strip to go on reordering instead; Esc cancels. A
+  window's only tab does nothing when released over empty space.
+- A tab only moves between windows of the **same profile**, and never between
+  a normal and a private window. Released over a window it may not join, it
+  opens in a new window of its own kind instead. A tab moved out of a private
+  window opens in a second private window that shares the first one's session
+  (same sign-ins); that session is thrown away when the last of the windows
+  sharing it closes.
+- **The page is loaded again in the window it moves to.** A page cannot change
+  windows in Electron, so what it holds only in memory can be lost: text typed
+  into forms, a playing video's position, a game's state. What does come
+  along: the address, the back/forward history, the scroll position, zoom,
+  pinned and muted, and the title and icon while it loads. If the move fails,
+  the tab stays where it was. A moved tab is not offered by "Reopen closed
+  tab".
+- Which window is "under the pointer" is decided by which Nimbus window was
+  used last, so a Nimbus window hidden behind another application's window can
+  still receive a tab dropped at that spot.
+
 ## Profiles
 
 A profile is a separate set of everything Nimbus stores: settings, bookmarks,
@@ -415,7 +448,9 @@ Two things to know about the guard:
 ### Private windows
 
 A private window (Ctrl+Shift+N / ⇧⌘N) keeps its cookies, site storage and cache
-in memory only and throws them away when the window closes. Pages you visit are
+in memory only and throws them away when the window closes (when a tab was
+moved out of it into a second private window, when the last of those windows
+closes). Pages you visit are
 not added to history, the tabs are not saved for restoring, permission choices
 are not remembered and no search suggestions are requested. Files you download
 and bookmarks you add are kept.
@@ -469,6 +504,7 @@ src/
     profile-clone.js cloning a profile
     picker.js        the stand-alone Profiles window shown at start-up
     windows.js       window creation and registry
+    tabmove.js       moving a tab to another window (menu and drag): destinations, history hand-over
     sessions.js      per-session setup: protocol, request filters, user agent
     protocol.js      the nimbus:// protocol
     ipc.js           every IPC channel, with sender validation
@@ -513,6 +549,10 @@ test starts itself: saving, updating, filling, the origin rules, the Passwords
 page, import and export, and the three protection levels, and (in
 `test/regressions.e2e.js`) a site without a favicon, cancelling a tab or
 bookmark drag with Esc, and Ctrl+M pressed as a real key, and (in
+`test/tabmove.e2e.js`) moving a tab to another window from the menu and by
+dragging it with the real pointer: what comes along, dropping on another
+window's strip, a window's only tab, the profile and private-window rules, Esc,
+and reordering, and (in
 `test/extensions.e2e.js`) extensions: loading a folder, installing a `.zip`
 and a `.crx` the test builds, archives that try to escape or lie about their
 size, the toolbar button and popup, options pages, switching off, reloading,

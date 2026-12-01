@@ -301,6 +301,14 @@
     },
     data: { clear: function () { return ok({ ok: true }); } },
     menu: { popup: function () { return ok(null); } },
+    tabs: {
+      moveToNewWindow: function () { return ok({ ok: false, reason: 'no-window' }); },
+      dragStart: function () { return ok(); },
+      dragMove: function () { return ok(); },
+      dragEnd: function () { return ok(); },
+      drop: function () { return ok({ ok: false, reason: 'nowhere' }); },
+      adopted: function () { return ok(false); }
+    },
     profiles: {
       list: function () { return ok(profileList()); },
       open: function (id) {

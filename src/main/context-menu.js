@@ -176,6 +176,7 @@ function create(ctx) {
     const c = context || {};
     return [
       { label: 'New tab to the right', click: pick('new-tab-right') },
+      { label: 'Move tab to new window', enabled: Number(c.tabCount) > 1, click: pick('move-to-window') },
       { type: 'separator' },
       { label: 'Reload', click: pick('reload') },
       { label: 'Duplicate', click: pick('duplicate') },

@@ -399,6 +399,55 @@ html[data-density="compact"] .tab[data-pinned]::after {
   transition: transform var(--dur-base) var(--ease-out);
 }
 
+/* dragged out of the strip: the tab stays in its place, dimmed, until it is dropped somewhere */
+.tab[data-dragging][data-detached] {
+  box-shadow: none;
+  opacity: 0.4;
+}
+/* what follows the pointer, in the window the tab comes from and in a window it is over */
+.tab-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-drag);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: var(--tab-max-w);
+  height: var(--tab-h);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-3);
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+  pointer-events: none;
+}
+.tab-ghost[data-pinned] {
+  justify-content: center;
+  width: var(--tab-pinned-w);
+  padding: 0;
+}
+.tab-ghost[data-pinned] .tab-title {
+  display: none;
+}
+/* where a tab dragged over from another window would be inserted */
+.tab-drop-marker {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-drag);
+  width: var(--space-half);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  box-shadow: 0 0 0 var(--space-half) var(--accent-soft);
+  pointer-events: none;
+}
+#tabstrip[data-drop-target] {
+  background-color: var(--state-hover);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tab-icon[data-kind="spinner"] .icon {
     animation-duration: 2400ms;

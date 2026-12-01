@@ -100,6 +100,7 @@ function start() {
   ctx.suggest = require('./suggest').create(ctx);
   ctx.favicons = require('./favicons').create(ctx);
   ctx.windows = require('./windows').create(ctx);
+  ctx.tabmove = require('./tabmove').create(ctx);
   ctx.picker = require('./picker').create(ctx);
   ctx.clone = require('./profile-clone').create(ctx);
 

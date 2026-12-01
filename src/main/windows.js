@@ -58,6 +58,10 @@ function create(ctx) {
     return wc ? records.get(wc.id) || null : null;
   }
 
+  function byId(id) {
+    return records.get(id) || null;
+  }
+
   function byWindow(win) {
     if (!win || win.isDestroyed()) return null;
     return byChromeContents(win.webContents);
@@ -110,7 +114,13 @@ function create(ctx) {
    * Every window belongs to one profile for its whole life. Returns null
    * when the profile does not exist or may not open windows right now (it is
    * being cloned or deleted).
-   * @param {{profileId: string, urls?: string[], isPrivate?: boolean}} options
+   *
+   * `shareSessionOf` (a private window of the same profile) makes the new
+   * private window use that window's in-memory session instead of a fresh one:
+   * a tab moved out of a private window stays in its private session.
+   * `movedTab` is the single tab the window opens with (a tab moved out of
+   * another window, see tabmove.js); `bounds` places the window.
+   * @param {{profileId: string, urls?: string[], isPrivate?: boolean, shareSessionOf?: object, movedTab?: object, bounds?: object}} options
    */
   function createWindow(options) {
     const opts = options || {};
@@ -120,7 +130,12 @@ function create(ctx) {
     const isPrivate = !!opts.isPrivate;
     let partition;
     let tabSession;
-    if (isPrivate) {
+    const shared = isPrivate && opts.shareSessionOf && opts.shareSessionOf.isPrivate && opts.shareSessionOf.profileId === profileId &&
+      records.get(opts.shareSessionOf.id) === opts.shareSessionOf ? opts.shareSessionOf : null;
+    if (shared) {
+      partition = shared.partition;
+      tabSession = shared.session;
+    } else if (isPrivate) {
       partition = 'nimbus-private-' + (++privateCounter);
       tabSession = session.fromPartition(partition);
       ctx.sessions.setup(tabSession, { isPrivate: true, partition, profileId });
@@ -137,7 +152,9 @@ function create(ctx) {
 
     const parent = BrowserWindow.getFocusedWindow();
     const bounds = {};
-    if (parent && !parent.isDestroyed() && !parent.isMaximized() && !parent.isFullScreen()) {
+    if (opts.bounds && [opts.bounds.x, opts.bounds.y, opts.bounds.width, opts.bounds.height].every(Number.isFinite)) {
+      Object.assign(bounds, { x: opts.bounds.x, y: opts.bounds.y, width: opts.bounds.width, height: opts.bounds.height });
+    } else if (parent && !parent.isDestroyed() && !parent.isMaximized() && !parent.isFullScreen()) {
       const [x, y] = parent.getPosition();
       bounds.x = x + 28;
       bounds.y = y + 28;
@@ -184,6 +201,9 @@ function create(ctx) {
       partition,
       session: tabSession,
       initialUrls: cleanUrls(opts.urls),
+      movedTab: opts.movedTab || null,
+      onBootTabs: null,
+      restoreNext: null,
       isFirstNormal,
       bootState: null,
       focusedAt: ++focusCounter
@@ -200,7 +220,13 @@ function create(ctx) {
     wc.on('will-attach-webview', (event, guestPreferences, params) => {
       ctx.guests.hardenAttach(record, event, guestPreferences, params);
     });
-    wc.on('did-attach-webview', (event, guest) => ctx.guests.setupGuest(guest));
+    wc.on('did-attach-webview', (event, guest) => {
+      ctx.guests.setupGuest(guest);
+      // A tab moved here from another window gets its history back before it loads anything.
+      const restore = record.restoreNext;
+      record.restoreNext = null;
+      if (restore) ctx.tabmove.applyRestore(guest, restore);
+    });
     wc.on('before-input-event', (event, input) => ctx.appMenu.handleInput(record, event, input, false));
     wc.on('context-menu', (event, params) => ctx.contextMenu.showForChrome(record, params));
     // Pinch/ctrl+wheel must not scale the chrome UI itself.
@@ -231,8 +257,10 @@ function create(ctx) {
     win.on('closed', () => {
       records.delete(record.id);
       ctx.permissions.dropWindow(record);
+      ctx.tabmove.dropWindow(record);
       ctx.downloads.refreshProgress();
-      if (isPrivate) ctx.sessions.discard(tabSession);
+      // A private session lives until the last window that shares it has closed.
+      if (isPrivate && !all().some((other) => other.session === tabSession)) ctx.sessions.discard(tabSession);
       // Window counts are part of what the profile menu and page show.
       ctx.profiles.emitChanged();
     });
@@ -256,11 +284,17 @@ function create(ctx) {
    */
   function bootTabs(record) {
     if (!record.bootState) record.bootState = decideBootTabs(record);
+    if (record.onBootTabs) {
+      const notify = record.onBootTabs;
+      record.onBootTabs = null;
+      notify();
+    }
     return JSON.parse(JSON.stringify(record.bootState));
   }
 
   function decideBootTabs(record) {
     const single = (url) => ({ tabs: [{ url, title: '', pinned: false }], activeIndex: 0 });
+    if (record.movedTab) return { tabs: [record.movedTab], activeIndex: 0 };
     if (record.initialUrls.length) {
       return {
         tabs: record.initialUrls.map((url) => ({ url, title: '', pinned: false })),
@@ -340,6 +374,7 @@ function create(ctx) {
     NORMAL_PARTITION,
     all,
     byChromeContents,
+    byId,
     byWindow,
     forGuest,
     forContents,

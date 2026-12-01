@@ -20,6 +20,8 @@
   var closedStack = [];
   var frozen = false;
   var booting = true;
+  /* must match RESTORE_PREFIX in src/main/tabmove.js */
+  var RESTORE_PREFIX = 'about:blank#nimbus-restore-';
 
   function active() {
     return byId[activeId] || null;
@@ -518,8 +520,31 @@
     tab.ready = false;
     tab.attached = false;
     tab.queuedUrl = null;
+    var restore = tab.restore;
+    tab.restore = '';
+    if (restore) {
+      /* A tab moved here from another window: main restores its back/forward list in place of
+         the first load. If it cannot (the token is used up), the guest opens about:blank and the
+         address is loaded the ordinary way. */
+      var wanted = tab.url;
+      var first = function (ev) {
+        wv.removeEventListener('did-navigate', first);
+        if (tab.webview !== wv || !byId[tab.id] || ev.url !== 'about:blank' || wanted === 'about:blank') return;
+        /* ...and the blank page is not something to go Back to */
+        var loaded = function () {
+          wv.removeEventListener('did-navigate', loaded);
+          if (tab.webview !== wv || !byId[tab.id]) return;
+          call(tab, 'clearHistory');
+          refreshNav(tab);
+          updated(tab);
+        };
+        wv.addEventListener('did-navigate', loaded);
+        navigate(tab, wanted);
+      };
+      wv.addEventListener('did-navigate', first);
+    }
     wire(tab, wv);
-    wv.setAttribute('src', tab.url);
+    wv.setAttribute('src', restore ? RESTORE_PREFIX + restore : tab.url);
     tab.panel.appendChild(wv);
     if (isReal(tab)) tab.loading = true;
     renderTab(tab);
@@ -552,7 +577,7 @@
       pinned: !!o.pinned,
       loading: false,
       audible: false,
-      muted: false,
+      muted: !!o.muted,
       attention: false,
       webview: null,
       ready: false,
@@ -561,9 +586,13 @@
       zoom: 100,
       draft: null,
       ownErrors: {},
+      restore: typeof o.restore === 'string' ? o.restore : '',
       find: { open: false, query: '', active: 0, matches: 0 },
       iconKey: ''
     };
+    (Array.isArray(o.ownErrors) ? o.ownErrors : []).forEach(function (url) {
+      tab.ownErrors[url] = true;
+    });
     tab.iconEl = U.el('span', { class: 'tab-icon' });
     tab.titleEl = U.el('span', { class: 'tab-title' });
     tab.audioIcon = U.icon('volume', 14);
@@ -672,13 +701,16 @@
     if (!tab) return;
     if (list.length === 1) {
       scheduleSave.cancel();
-      saveNow();
+      /* o.moved: the tab lives on in another window, which saves it with its own session */
+      if (!o.moved) saveNow();
       U.safe(NB.api.win.close());
       return;
     }
     var index = list.indexOf(tab);
-    closedStack.push({ url: sessionUrl(tab), title: titleOf(tab), pinned: tab.pinned, index: index, favicon: tab.favicon });
-    if (closedStack.length > 25) closedStack.shift();
+    if (!o.moved) {
+      closedStack.push({ url: sessionUrl(tab), title: titleOf(tab), pinned: tab.pinned, index: index, favicon: tab.favicon });
+      if (closedStack.length > 25) closedStack.shift();
+    }
     NB.bus.emit('tab-closing', tab);
 
     if (o.viaPointer && !tab.pinned && !U.reducedMotion()) freezeWidths();
@@ -879,6 +911,214 @@
     if (tab) activate(tab.id);
   }
 
+  /* ---------- moving a tab to another window ----------
+     The page cannot change windows: it is opened again there (with its back/forward list, see
+     src/main/tabmove.js) and closed here once the other window has it. Until main says so the
+     tab stays where it is, so a move that fails loses nothing. */
+  function moveState(tab) {
+    var id;
+    try {
+      id = tab.webview && tab.ready && isReal(tab) ? tab.webview.getWebContentsId() : undefined;
+    } catch (err) {
+      id = undefined;
+    }
+    return {
+      webContentsId: id,
+      url: tab.url,
+      title: tab.title,
+      favicon: tab.favicon && tab.favicon.length < 4096 ? tab.favicon : '',
+      pinned: !!tab.pinned,
+      muted: !!tab.muted,
+      ownErrors: Object.keys(tab.ownErrors).slice(-20)
+    };
+  }
+  function moved(tab, result) {
+    if (!result || !result.ok) return false;
+    if (byId[tab.id]) {
+      close(tab.id, { moved: true, silent: true, focus: false });
+      NB.announce(result.where === 'window' ? 'Tab moved to the other window' : 'Tab moved to a new window');
+    }
+    return true;
+  }
+  function moveToNewWindow(tab) {
+    if (!tab || !byId[tab.id] || list.length < 2) return Promise.resolve(false);
+    return U.safe(NB.api.tabs.moveToNewWindow(moveState(tab))).then(function (result) {
+      if (moved(tab, result)) return true;
+      NB.toast('The tab could not be moved to a new window.');
+      return false;
+    });
+  }
+
+  /* ---- a tab dragged out of the strip (this window is the source) ---- */
+  var ghostEl = null;
+  var markerEl = null;
+  function showGhost(preview, x, y) {
+    if (!ghostEl) {
+      ghostEl = U.el('div', { class: 'tab-ghost', 'aria-hidden': 'true' }, [U.el('span', { class: 'tab-icon' }), U.el('span', { class: 'tab-title' })]);
+      document.body.appendChild(ghostEl);
+    }
+    if (preview) {
+      var box = ghostEl.firstChild;
+      box.textContent = '';
+      box.dataset.kind = 'glyph';
+      box.appendChild(U.icon('globe', 16));
+      if (preview.iconEl) {
+        /* this window's own tab: show exactly its icon */
+        box.dataset.kind = preview.iconEl.dataset.kind === 'spinner' ? 'glyph' : preview.iconEl.dataset.kind;
+        if (preview.iconEl.dataset.kind !== 'spinner') {
+          box.textContent = '';
+          Array.prototype.forEach.call(preview.iconEl.childNodes, function (node) {
+            box.appendChild(node.cloneNode(true));
+          });
+        }
+      } else if (preview.favicon) {
+        U.faviconSource(preview.favicon, function (usable) {
+          if (!usable || !ghostEl || ghostEl.firstChild !== box) return;
+          var img = document.createElement('img');
+          img.alt = '';
+          img.src = usable;
+          box.textContent = '';
+          box.dataset.kind = 'img';
+          box.appendChild(img);
+        });
+      }
+      ghostEl.lastChild.textContent = preview.title || 'Tab';
+      flag(ghostEl, 'data-pinned', !!preview.pinned);
+    }
+    /* the pointer holds the ghost where it would hold a tab: a little in from its left edge */
+    ghostEl.style.transform = 'translate(' + Math.round(x - 28) + 'px, ' + Math.round(y - 15) + 'px)';
+  }
+  function hideGhost() {
+    if (ghostEl) ghostEl.remove();
+    ghostEl = null;
+  }
+  var dragMoveQueued = false;
+  function reportDragMove() {
+    if (dragMoveQueued) return;
+    dragMoveQueued = true;
+    requestAnimationFrame(function () {
+      dragMoveQueued = false;
+      if (ghostEl && !dropPreview) U.safe(NB.api.tabs.dragMove());
+    });
+  }
+  var detach = {
+    margin: 16,
+    band: function () {
+      return stripEl.getBoundingClientRect();
+    },
+    onStart: function (item, ev) {
+      var tab = item._tab;
+      if (NB.pop.current) NB.pop.close('silent');
+      showGhost({ title: titleOf(tab), iconEl: tab.iconEl, pinned: tab.pinned }, ev.clientX, ev.clientY);
+      U.safe(NB.api.tabs.dragStart({ title: titleOf(tab), favicon: tab.favicon && tab.favicon.length < 4096 ? tab.favicon : '', pinned: !!tab.pinned }));
+    },
+    onMove: function (item, ev) {
+      showGhost(null, ev.clientX, ev.clientY);
+      reportDragMove();
+    },
+    onStop: function () {
+      hideGhost();
+      U.safe(NB.api.tabs.dragEnd());
+    },
+    onDrop: function (item) {
+      var tab = item._tab;
+      if (!tab || !byId[tab.id]) return;
+      /* the only tab can join another window, but there is no point in a new window for it */
+      U.safe(NB.api.tabs.drop(moveState(tab), { allowNewWindow: list.length > 1 })).then(function (result) {
+        moved(tab, result);
+      });
+    }
+  };
+
+  /* ---- a tab dragged over this window from another one (this window is the target) ---- */
+  var dropPreview = false;
+  /* Where a tab dropped at (x, y) would go: null outside the tab strip, else its index in the
+     list and the x of the gap it would open. Pinned tabs stay among the pinned ones. */
+  function dropSlot(x, y, pinned) {
+    var strip = stripEl.getBoundingClientRect();
+    if (y < strip.top - 8 || y >= strip.bottom + 12 || x < 0 || x >= window.innerWidth) return null;
+    var group = list.filter(function (t) { return t.pinned === pinned; });
+    var k = 0;
+    while (k < group.length) {
+      var r = group[k].el.getBoundingClientRect();
+      if (x < r.left + r.width / 2) break;
+      k++;
+    }
+    var edge;
+    var box = (pinned && group.length ? pinnedEl : tabsEl).getBoundingClientRect();
+    if (!group.length) edge = pinned ? tablistEl.getBoundingClientRect().left : box.left;
+    else if (k < group.length) edge = group[k].el.getBoundingClientRect().left;
+    else edge = group[k - 1].el.getBoundingClientRect().right;
+    var height = list[0].el.offsetHeight;
+    return {
+      index: (pinned ? 0 : pinnedCount()) + k,
+      x: U.clamp(edge, box.left, Math.max(box.left, box.right)),
+      y: strip.top + (strip.height - height) / 2,
+      h: height
+    };
+  }
+  function clearDropPreview() {
+    if (!dropPreview) return;
+    dropPreview = false;
+    hideGhost();
+    if (markerEl) markerEl.remove();
+    markerEl = null;
+    stripEl.removeAttribute('data-drop-target');
+  }
+  function onForeignDrag(payload) {
+    if (!payload || payload.phase !== 'over' || !list.length) {
+      clearDropPreview();
+      return;
+    }
+    var preview = payload.preview || {};
+    var slot = dropSlot(payload.x, payload.y, !!preview.pinned);
+    /* over the strip the ghost hangs just below it, so the tabs and the marker stay in view */
+    showGhost(dropPreview ? null : preview, payload.x, slot ? stripEl.getBoundingClientRect().bottom + 19 : payload.y);
+    dropPreview = true;
+    if (!slot) {
+      if (markerEl) markerEl.remove();
+      markerEl = null;
+      stripEl.removeAttribute('data-drop-target');
+      return;
+    }
+    if (!markerEl) {
+      markerEl = U.el('div', { class: 'tab-drop-marker', 'aria-hidden': 'true' });
+      document.body.appendChild(markerEl);
+    }
+    markerEl.style.height = slot.h + 'px';
+    markerEl.style.transform = 'translate(' + Math.round(slot.x - 1) + 'px, ' + Math.round(slot.y) + 'px)';
+    markerEl.dataset.index = String(slot.index);
+    stripEl.setAttribute('data-drop-target', '');
+  }
+  function onAdopt(payload) {
+    clearDropPreview();
+    if (!payload || !payload.token || !payload.tab || !list.length) return;
+    var t = payload.tab;
+    var slot = dropSlot(payload.x, payload.y, !!t.pinned);
+    if (!slot) {
+      U.safe(NB.api.tabs.adopted(payload.token, { ok: false, reason: 'outside' }));
+      return;
+    }
+    var tab = create({
+      url: String(t.url),
+      title: t.title,
+      favicon: t.favicon,
+      pinned: !!t.pinned,
+      muted: !!t.muted,
+      restore: t.restore,
+      ownErrors: t.ownErrors,
+      index: slot.index,
+      activate: true,
+      focus: 'page'
+    });
+    NB.announce('Tab moved here');
+    U.safe(NB.api.tabs.adopted(payload.token, { ok: true, index: list.indexOf(tab) }));
+  }
+  if (NB.api.on) {
+    NB.api.on('tab-drag', onForeignDrag);
+    NB.api.on('tab-adopt', onAdopt);
+  }
+
   /* ---------- native tab context menu (8.2) ---------- */
   function contextMenu(tab, position) {
     var index = list.indexOf(tab);
@@ -898,6 +1138,9 @@
       switch (action) {
         case 'new-tab-right':
           create({ url: U.NEWTAB, index: at + 1, activate: true, focus: 'omnibox' });
+          break;
+        case 'move-to-window':
+          moveToNewWindow(tab);
           break;
         case 'reload':
           reload(tab, false);
@@ -1012,6 +1255,7 @@
       selector: '.tab',
       scroller: pinned ? null : tabsEl,
       ignore: '.tab-close, .tab-audio',
+      detach: detach,
       onDown: function (item) {
         if (item._tab && byId[item._tab.id]) activate(item._tab.id);
       },
@@ -1042,7 +1286,19 @@
     var activeIndex = U.clamp(Number(state && state.activeIndex) || 0, 0, tabs.length - 1);
     tablistEl.setAttribute('data-no-anim', '');
     var created = tabs.map(function (t) {
-      return create({ url: (t && t.url) || U.NEWTAB, title: t && t.title, favicon: t && t.favicon, pinned: !!(t && t.pinned), activate: false, lazy: true, animate: false });
+      return create({
+        url: (t && t.url) || U.NEWTAB,
+        title: t && t.title,
+        favicon: t && t.favicon,
+        pinned: !!(t && t.pinned),
+        /* only a tab moved out of another window brings these (src/main/tabmove.js) */
+        muted: !!(t && t.muted),
+        restore: t && t.restore,
+        ownErrors: t && t.ownErrors,
+        activate: false,
+        lazy: true,
+        animate: false
+      });
     });
     /* pinned tabs sort first, so look the active one up by identity */
     activate(created[activeIndex].id);
@@ -1079,6 +1335,7 @@
     openInternal: openInternal,
     dispositionFor: dispositionFor,
     duplicate: duplicate,
+    moveToNewWindow: moveToNewWindow,
     togglePin: togglePin,
     setMuted: setMuted,
     reopen: reopen,

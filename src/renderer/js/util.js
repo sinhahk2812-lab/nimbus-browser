@@ -495,6 +495,29 @@
       return isFinite(gap) ? gap : 0;
     }
 
+    /* options.detach (tabs only): the item leaves its container when the pointer goes further
+       than `margin` above or below the band the container sits in, or out of the window
+       sideways. While detached nothing is reordered; the owner shows what is being dragged and
+       decides on release what a drop there means. Coming back into the band resumes reordering. */
+    function outside(ev, margin) {
+      var band = options.detach.band();
+      return ev.clientY < band.top - margin || ev.clientY >= band.bottom + margin ||
+        ev.clientX < -margin || ev.clientX >= window.innerWidth + margin;
+    }
+    function setDetached(on, ev) {
+      drag.detached = on;
+      if (on) {
+        drag.items.forEach(function (n) {
+          n.style.transform = '';
+        });
+        drag.item.setAttribute('data-detached', '');
+        options.detach.onStart(drag.item, ev);
+      } else {
+        drag.item.removeAttribute('data-detached');
+        options.detach.onStop(drag.item);
+      }
+    }
+
     function begin() {
       var items = Array.prototype.filter.call(container.querySelectorAll(options.selector), function (n) {
         return n.parentNode === container && !n.classList.contains('tab-leaving');
@@ -545,7 +568,7 @@
     function tick() {
       if (!drag || !drag.active) return;
       var scroller = options.scroller;
-      if (scroller && scroller.scrollWidth > scroller.clientWidth + 1) {
+      if (!drag.detached && scroller && scroller.scrollWidth > scroller.clientWidth + 1) {
         var box = scroller.getBoundingClientRect();
         if (drag.x < box.left + 32 && scroller.scrollLeft > 0) scroller.scrollLeft -= 8;
         else if (drag.x > box.right - 32 && scroller.scrollLeft < scroller.scrollWidth - scroller.clientWidth) scroller.scrollLeft += 8;
@@ -567,6 +590,10 @@
       }
       d.item.removeAttribute('data-dragging');
       d.item.removeAttribute('data-settling');
+      if (d.detached) {
+        d.item.removeAttribute('data-detached');
+        options.detach.onStop(d.item);
+      }
       try {
         d.item.releasePointerCapture(d.pointerId);
       } catch (err) { /* already released */ }
@@ -581,6 +608,14 @@
         return;
       }
       if (drag.settling) return;
+      if (drag.detached) {
+        /* the item never left its place in the container: there is nothing to settle */
+        var detached = drag.item;
+        draggedAt = Date.now();
+        cleanup();
+        if (commit) options.detach.onDrop(detached);
+        return;
+      }
       drag.settling = true;
       cancelAnimationFrame(drag.raf);
       draggedAt = Date.now();
@@ -645,8 +680,16 @@
       drag.x = ev.clientX;
       drag.dx = ev.clientX - drag.startX;
       if (!drag.active) {
-        if (Math.abs(drag.dx) < 6) return;
+        if (Math.abs(drag.dx) < 6 && !(options.detach && outside(ev, options.detach.margin))) return;
         begin();
+      }
+      if (options.detach) {
+        var out = outside(ev, drag.detached ? 0 : options.detach.margin);
+        if (out !== !!drag.detached) setDetached(out, ev);
+        if (drag.detached) {
+          options.detach.onMove(drag.item, ev);
+          return;
+        }
       }
       layout();
     });

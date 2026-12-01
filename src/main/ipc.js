@@ -344,6 +344,22 @@ function create(ctx) {
       ctx.windows.setTitleBarTheme(caller.record, theme);
     });
 
+    /* ---- moving a tab to another window (browser UI only) ------------- */
+    // No channel takes a destination: a new window is of the caller's profile
+    // and session, an existing one is picked by main from the pointer position.
+    handle('tabs:moveToNewWindow', CHROME, (caller, tab) => ctx.tabmove.moveToNewWindow(caller, tab));
+    handle('tabs:dragStart', CHROME, (caller, preview) => {
+      ctx.tabmove.dragStart(caller, preview);
+    });
+    handle('tabs:dragMove', CHROME, (caller) => {
+      ctx.tabmove.dragMove(caller);
+    });
+    handle('tabs:dragEnd', CHROME, (caller) => {
+      ctx.tabmove.dragEnd(caller);
+    });
+    handle('tabs:drop', CHROME, (caller, tab, options) => ctx.tabmove.drop(caller, tab, options));
+    handle('tabs:adopted', CHROME, (caller, token, result) => ctx.tabmove.adopted(caller, token, result));
+
     /* ---- settings ----------------------------------------------------- */
     handle('settings:get', BOTH, (caller) => storeOf(caller).settings.get());
     handle('settings:set', BOTH, (caller, patch) => {

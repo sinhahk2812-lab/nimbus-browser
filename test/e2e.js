@@ -21,6 +21,7 @@ const profileSteps = require('./profiles.e2e');
 const passwordSteps = require('./passwords.e2e');
 const regressionSteps = require('./regressions.e2e');
 const extensionSteps = require('./extensions.e2e');
+const tabMoveSteps = require('./tabmove.e2e');
 
 const results = [];
 const problems = [];
@@ -28,10 +29,10 @@ const scratchDirs = [];
 
 // NIMBUS_E2E_ONLY=profiles,passwords runs only those parts of the suite (to
 // loop one part while chasing an intermittent failure). The parts are: unit,
-// core, profiles, passwords, regressions, extensions. The app is still
+// core, profiles, passwords, regressions, extensions, tabmove. The app is still
 // launched the same way; steps of the other parts are skipped, not counted.
 // The profiles part checks data the core part created, so core runs with it.
-const GROUPS = ['unit', 'core', 'profiles', 'passwords', 'regressions', 'extensions'];
+const GROUPS = ['unit', 'core', 'profiles', 'passwords', 'regressions', 'extensions', 'tabmove'];
 const only = String(process.env.NIMBUS_E2E_ONLY || '').split(',').map((name) => name.trim()).filter(Boolean);
 for (const name of only) {
   if (GROUPS.indexOf(name) === -1) throw new Error('NIMBUS_E2E_ONLY: unknown part ' + JSON.stringify(name) + ' (parts: ' + GROUPS.join(', ') + ')');
@@ -392,7 +393,7 @@ async function main() {
     list = await d.tabs();
     assertEqual(list.findIndex((t) => t.active), 2, 'the reopened tab returns to its position');
     const shown = (await d.nativeMenusShown()).pop();
-    assertEqual(JSON.stringify(shown), JSON.stringify(['New tab to the right', 'Reload', 'Duplicate', 'Pin tab', 'Mute tab', 'Close tab', 'Close other tabs', 'Close tabs to the right', 'Reopen closed tab']), 'tab context menu rows');
+    assertEqual(JSON.stringify(shown), JSON.stringify(['New tab to the right', 'Move tab to new window', 'Reload', 'Duplicate', 'Pin tab', 'Mute tab', 'Close tab', 'Close other tabs', 'Close tabs to the right', 'Reopen closed tab']), 'tab context menu rows');
   });
 
   await step('tabs: new / close / reopen / switch / pin / duplicate through the command pathway', async () => {
@@ -1568,6 +1569,12 @@ async function main() {
    * ==================================================================== */
   group = 'extensions';
   if (wants('extensions')) await extensionSteps.run({ step, launch, makeDriver, problems, scratchDirs });
+
+  /* ======================================================================
+   * 19d. Moving a tab to another window: menu and drag (test/tabmove.e2e.js)
+   * ==================================================================== */
+  group = 'tabmove';
+  if (wants('tabmove')) await tabMoveSteps.run({ step, launch, makeDriver, problems, scratchDirs });
 
   await server.close();
   if (lateServer) await lateServer.close();

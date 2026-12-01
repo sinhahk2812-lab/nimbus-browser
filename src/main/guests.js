@@ -65,6 +65,10 @@ function create(ctx) {
     webPreferences.navigateOnDragDrop = false;
     webPreferences.partition = record.partition;
     params.partition = record.partition;
+    // A tab moved here from another window: no first load, its history is
+    // restored instead as soon as the guest exists ('did-attach-webview').
+    record.restoreNext = ctx.tabmove.claimRestore(record, params.src);
+    if (record.restoreNext) params.src = '';
     delete params.nodeintegration;
     delete params.nodeintegrationinsubframes;
     delete params.disablewebsecurity;
@@ -250,6 +254,11 @@ function create(ctx) {
       ctx.permissions.onNavigate(wc, url);
       ctx.passwords.onNavigate(wc, url, httpResponseCode);
       pruneStaleErrorEntries(wc, url);
+      // The page a moved tab comes back with is not a new visit.
+      if (ctx.tabmove.takeRestoredCommit(wc, url)) {
+        lastRecordedUrl = url;
+        return;
+      }
       if (httpResponseCode >= 400) {
         lastRecordedUrl = '';
         return;
