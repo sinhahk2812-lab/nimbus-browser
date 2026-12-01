@@ -323,3 +323,21 @@
   border-radius: var(--radius-xs);
   object-fit: contain;
 }
+
+/* ---------- update waiting for a restart: a dot on the menu button ---------- */
+#btn-menu[data-update]::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--accent);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  #btn-menu[data-update]::after {
+    background-color: Highlight;
+  }
+}

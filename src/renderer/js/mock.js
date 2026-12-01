@@ -328,6 +328,11 @@
       onFillOffer: function (cb) { return bus.on('password-fill-offer', cb); },
       onFillEnded: function (cb) { return bus.on('password-fill-ended', cb); }
     },
+    updates: {
+      status: function () { return ok({ state: 'idle', version: '' }); },
+      restart: function () { return ok(false); },
+      onChange: function () { return function () {}; }
+    },
     /* two extensions of this profile: one pinned with a popup, one without a popup */
     extensions: (function () {
       var items = isPrivate ? [] : [

@@ -491,6 +491,17 @@ function create(ctx) {
     installProfiles();
     installPasswords();
     installExtensions();
+    installUpdates();
+  }
+
+  /* ---- updates --------------------------------------------------------- */
+  // Application-wide: no profile is involved and no call takes an address.
+  function installUpdates() {
+    const SETTINGS_PAGE = ['page:settings'];
+    handle('updates:status', ['chrome', 'page:settings'], () => ctx.updater.status());
+    handle('updates:check', SETTINGS_PAGE, () => ctx.updater.check());
+    handle('updates:setAuto', SETTINGS_PAGE, (caller, on) => ctx.updater.setAuto(on === true));
+    handle('updates:restart', ['chrome', 'page:settings'], () => ctx.updater.restart());
   }
 
   /* ---- passwords (F3.13) ---------------------------------------------- */

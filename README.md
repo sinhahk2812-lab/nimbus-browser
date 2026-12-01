@@ -130,6 +130,7 @@ Inside it, each profile has its own set of files:
 | `Partitions/nimbus/` | Chromium's data (cookies, site storage, cache) of the first profile, `default` |
 | `Partitions/nimbus-<id>/` | the same for every other profile |
 | `request-guard/` | Nimbus's own request-filtering extension, written again from the application at every start (see [Extensions and Nimbus's own request filters](#extensions-and-nimbuss-own-request-filters)). Nothing of yours is in it |
+| `app-updates/` | application code downloaded by the updater (`versions/<version>/`), what happened when it was started (`state.json`) and the updater's own settings (`prefs.json`). See [Updates](#updates). It belongs to the application, not to a profile, and deleting it only takes Nimbus back to the version in its own folder |
 
 Versions before profiles kept the seven JSON files directly in the data folder.
 On the first start they are moved into `profiles/default/` and become the
@@ -150,6 +151,70 @@ npm start -- --user-data-dir=/path/to/folder
 ```
 
 To reset Nimbus completely, quit it and delete the data folder.
+
+## Updates
+
+The Windows download is a folder (about 150 MB zipped) that holds Electron and,
+in `resources/app/`, Nimbus's own code (a few hundred kilobytes). Nimbus can
+replace that code by itself, so a new version does not mean downloading the
+whole folder again. Electron itself is never updated this way.
+
+**Settings → About** shows the running version and has:
+
+- **Check for updates** — asks for the latest version now. A newer one is
+  downloaded and checked, and the button becomes **Restart to update**. The
+  same offer appears as the first row of the Nimbus menu, whose button gets a
+  small dot. Nimbus never restarts by itself; after the restart the tabs of the
+  window that was open come back once, whatever "On startup" says.
+- **Check automatically** (on by default) — a check about 20 seconds after
+  Nimbus starts and every hour while it runs, but at most once in 24 hours,
+  followed by the download. Switch it off and nothing is ever requested unless
+  you press the button. The setting and the state are the application's: they
+  are the same in every profile, and a private window shows them like any other.
+
+What is fetched, and from where: only two files, only from the releases of
+<https://github.com/sinhahk2812-lab/nimbus-browser>, over HTTPS, without
+cookies or anything from a profile (the request runs in a session of its own
+that keeps nothing). `releases/latest/download/nimbus-update.json` names the
+version, the Electron version it was made for, and the size and SHA-256 of
+`releases/download/v<version>/nimbus-app-<version>.zip`. Redirects are followed
+only to `github.com` and `*.githubusercontent.com`.
+
+How it is applied: the package is unpacked into
+`app-updates/versions/<version>/` in the [data folder](#where-your-data-is-stored)
+— never into the folder Nimbus was started from, which can be read-only. At the
+next start a small loader (`src/main/loader.js`, the one file an update cannot
+replace) runs the newest unpacked version that is newer than the one in the
+application folder and made for the same Electron; older unpacked versions are
+then deleted. If a new version fails to start — it throws while loading, or the
+process ends before a window has loaded — it is never started again: Nimbus
+goes back to the last version that worked, and Settings says so. (A version
+that is closed or killed during its very first start, before its window has
+appeared, is treated the same way.)
+
+What Nimbus refuses: a version that is not newer than the running one (there
+are no downgrades); a package whose size or SHA-256 differs from the manifest;
+a package over 40 MB, or unpacking to more than 120 MB or 4,000 files; an
+archive with absolute paths, `..`, links, or files outside `package.json` and
+`src/`; a build that already failed to start on this computer. A version made
+for **another Electron version** cannot be installed this way: Settings says
+that a new copy of Nimbus is needed and links to the release page.
+
+### What the update check does not protect against
+
+**Updates are not signed.** There is nowhere to keep a private signing key, so
+the only things Nimbus trusts are the HTTPS connection to GitHub and what the
+release says about itself. Whoever can publish a release in that repository —
+its owner, anyone with write access, anyone who takes over such an account —
+can make every installed copy run their code at its next restart, with full
+access to the user's profiles and saved passwords. The SHA-256 protects against
+a damaged or swapped download, not against a malicious release. Likewise,
+anything that can already write to your data folder can change the unpacked
+code; that is no more than it could do to the application folder of a portable
+install.
+
+Run from source (`npm start`) Nimbus has no updater: the loader always runs the
+checkout, and Settings says updates are off.
 
 ## Moving a tab to another window
 
@@ -462,7 +527,10 @@ Besides the pages you open, Nimbus contacts:
 - your selected search engine for search suggestions while you type in the
   address bar (switch this off in Settings → Search; never in private windows);
 - on Windows and Linux, Chromium's spell-check dictionary server the first time
-  a dictionary for your language is needed.
+  a dictionary for your language is needed;
+- GitHub, for a newer version of Nimbus: about once a day while "Check
+  automatically" is on in Settings → About, and when you press "Check for
+  updates" (see [Updates](#updates)). Not when Nimbus is run from source.
 
 "Send a Do Not Track request" adds the `DNT: 1` and `Sec-GPC: 1` headers.
 "Block third-party cookies" removes cookies from requests to, and responses
@@ -494,12 +562,76 @@ unless you configure code signing (see the electron-builder documentation);
 unsigned builds show a warning on Windows and must be opened with
 right-click → Open on macOS.
 
+## Making a release
+
+A release on GitHub carries three files. Two are the in-app update; the third
+is the full download for new installs and for the times Electron changes.
+
+1. Raise `version` in `package.json` (`MAJOR.MINOR.PATCH`, digits only — the
+   updater compares versions as three numbers and takes nothing with a suffix)
+   and commit.
+2. Build the update:
+
+   ```sh
+   node scripts/make-release.js
+   ```
+
+   It writes `dist/release/nimbus-app-<version>.zip` (`package.json` and
+   `src/`) and `dist/release/nimbus-update.json` (version, Electron version,
+   file name, size, SHA-256, release page). It needs nothing but Node, and the
+   same tree gives the same bytes.
+3. Build the full Windows download:
+
+   ```sh
+   scripts/make-win-zip.sh
+   ```
+
+   It downloads Electron's official `win32-x64` zip for the version in
+   `node_modules` (once; kept in `dist/cache/`), checks it against Electron's
+   `SHASUMS256.txt`, renames `electron.exe` to `Nimbus.exe`, puts
+   `package.json` and `src/` into `resources/app/` and writes
+   `dist/win/Nimbus-<version>-win-x64.zip`. It needs bash, curl, unzip and zip
+   (Linux, macOS, or Git Bash / WSL on Windows).
+4. Publish. The tag must be `v<version>`, and the release must not be a draft
+   or a pre-release, or `releases/latest` will not point at it:
+
+   ```sh
+   gh release create v1.0.1 --title "Nimbus 1.0.1" --notes "What changed" \
+     dist/release/nimbus-update.json \
+     dist/release/nimbus-app-1.0.1.zip \
+     dist/win/Nimbus-1.0.1-win-x64.zip
+   ```
+
+Installed copies find it at their next check. Things to know:
+
+- **Upload both update files of the same build.** The manifest holds the
+  checksum of the zip next to it; a zip from another run of the script (or from
+  another machine with different line endings) is rejected by every client.
+- **A new Electron version means a full download.** The manifest carries the
+  Electron version from `node_modules`; a copy running another one does not
+  install the update and tells its user to download Nimbus again. Use `npm ci`
+  so the version stays the one in `package-lock.json` until you mean to change it.
+- **`src/main/loader.js` only changes with a full download.** It is the
+  package's `main` and lives in the application folder; the copy inside an
+  update is never run. What it shares with the rest (described at the top of
+  `src/main/update-core.js`) must stay compatible. If it ever cannot, raise
+  `LOADER_API` there: copies with the old loader then ask for a full download.
+- **A copy built before the updater existed** (it has no `loader.js`) has to be
+  replaced by a full download once.
+- **A release cannot be taken back by deleting it** from copies that already
+  unpacked it; publish a higher version instead.
+- There is no GitHub Actions workflow: releases are made by hand, from a
+  machine you trust — see [what the update check does not protect against](#what-the-update-check-does-not-protect-against).
+
 ## Project layout
 
 ```
 src/
   main/        main process
-    main.js          entry point, app lifecycle, single-instance handling
+    loader.js        the package's `main`: runs this copy or a newer one staged by the updater; roll-back
+    main.js          the application: app lifecycle, single-instance handling
+    update-core.js   versions, the update manifest and the start-up decision (no Electron; shared with the loader)
+    updater.js       self-update: check, download, verify, unpack; automatic checks; restart
     profiles.js      profile registry, migration, per-profile stores and sessions
     profile-clone.js cloning a profile
     picker.js        the stand-alone Profiles window shown at start-up
@@ -529,11 +661,13 @@ src/
   renderer/    the browser UI: tab strip, toolbar, popovers
   pages/       built-in nimbus:// pages
   shared/      design tokens and icons used by both
+scripts/      release tooling: make-release.js (the in-app update), make-win-zip.sh (the full Windows download),
+              lib/zip.js (zip writer, also used by the tests)
 test/         end-to-end test, screenshot script and their helpers
   fixtures/extensions/   the small extensions the tests install (also the compatibility probes)
 ```
 
-`npm run check` syntax-checks every JavaScript file under `src/` and `test/`.
+`npm run check` syntax-checks every JavaScript file under `src/`, `test/` and `scripts/`.
 
 ## Tests
 
@@ -562,7 +696,12 @@ the browser UI over a plain DevTools connection, because Chromium stops
 reporting a popup's size while a debugger is attached to the popup. That last check sends
 the key through X11 (`test/xinput.py`: `python3` with libX11 and libXtst); where
 that is not possible (other systems, no `python3`) it prints a `SKIP` line
-instead of a result. Any
+instead of a result. `test/update.e2e.js` checks self-update against a
+release server the test starts on `127.0.0.1` (GitHub is never contacted):
+checking, downloading, the checksum, size and archive rules, staging, running
+the new code after a restart, automatic checks, clean-up and roll-back. The
+address of that server is given in `NIMBUS_TEST_UPDATE_URL`, which only a copy
+run from source reads and which may only name `127.0.0.1`. Any
 console error or uncaught exception in the main process, the browser UI or a
 built-in page fails the run.
 
@@ -573,7 +712,8 @@ script runs Electron with `--no-sandbox` and a throw-away profile directory.
 
 `NIMBUS_E2E_ONLY` runs part of it, for example
 `NIMBUS_E2E_ONLY=passwords,extensions xvfb-run -a node test/e2e.js`. The parts
-are `unit`, `core`, `profiles`, `passwords`, `regressions` and `extensions`;
+are `unit`, `core`, `profiles`, `passwords`, `regressions`, `extensions`,
+`tabmove` and `update`;
 `profiles` checks data that `core` created, so `core` runs with it.
 
 `npm run screenshots -- <directory>` drives the app the same way and writes
@@ -602,6 +742,9 @@ pictures of the main views (it captures the X display with ImageMagick's
   `blob` and `view-source` addresses, and pages of extensions loaded in that
   window's profile. Pages cannot open local files or other
   applications; the one exception is `mailto:` links, which ask first.
+- Application updates come from one GitHub repository over HTTPS and are
+  checked against the size and SHA-256 that the release itself states. They are
+  **not signed**: see [Updates](#what-the-update-check-does-not-protect-against).
 - Site permissions: camera, microphone, location and notifications ask each
   time unless you tick "Remember". Full screen, pointer lock and copying to the
   clipboard are allowed. Everything else is denied.

@@ -1,15 +1,15 @@
 {
   "name": "nimbus-browser",
   "productName": "Nimbus",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Nimbus — a calm, private-by-default desktop web browser built on Electron.",
-  "main": "src/main/main.js",
+  "main": "src/main/loader.js",
   "scripts": {
     "start": "electron .",
     "start:nosandbox": "electron . --no-sandbox",
     "test": "xvfb-run -a node test/e2e.js",
     "screenshots": "xvfb-run -a node test/screenshots.js",
-    "check": "node -e \"const fs=require('fs'),path=require('path'),cp=require('child_process');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):e.name.endsWith('.js')?[path.join(d,e.name)]:[]);for(const f of walk('src').concat(walk('test'))){cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});}console.log('syntax ok')\"",
+    "check": "node -e \"const fs=require('fs'),path=require('path'),cp=require('child_process');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):e.name.endsWith('.js')?[path.join(d,e.name)]:[]);for(const f of walk('src').concat(walk('test'), walk('scripts'))){cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});}console.log('syntax ok')\"",
     "dist": "electron-builder"
   },
   "keywords": [

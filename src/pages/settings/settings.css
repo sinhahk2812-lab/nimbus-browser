@@ -184,6 +184,43 @@
   color: var(--text-secondary);
 }
 
+/* ---------- updates ---------- */
+.update-card {
+  margin-top: var(--space-3);
+}
+
+.update-status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.update-status-icon {
+  display: inline-flex;
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+
+.update-status-icon[data-tone="accent"] {
+  color: var(--accent-text);
+}
+
+.update-status-icon[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.update-progress {
+  max-width: 320px;
+  margin-top: var(--space-2);
+}
+
+.update-link {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+}
+
 @media (max-width: 599.98px) {
   .settings-row-control,
   .url-field,

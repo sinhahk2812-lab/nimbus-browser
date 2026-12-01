@@ -853,6 +853,26 @@
     },
     appInfo: function () {
       return later({ name: 'Nimbus', version: '1.0.0', electron: '45.0.0', chrome: '148.0.7778.56' });
-    }
+    },
+    updates: (function () {
+      var status = {
+        state: 'idle', enabled: true, currentVersion: '1.0.0', bundledVersion: '1.0.0', updated: false, version: '',
+        progress: null, error: null, auto: true, lastCheck: 0, releaseUrl: 'https://example.com/releases', rolledBack: null
+      };
+      return {
+        status: function () { return later(clone(status)); },
+        check: function () {
+          status.state = 'up-to-date';
+          status.lastCheck = Date.now();
+          return later(clone(status));
+        },
+        setAuto: function (on) {
+          status.auto = on === true;
+          return later(clone(status));
+        },
+        restart: function () { return later(false); },
+        onChange: function () { return function () {}; }
+      };
+    })()
   };
 })();

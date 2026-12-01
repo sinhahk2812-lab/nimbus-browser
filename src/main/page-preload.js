@@ -176,6 +176,15 @@ if (location.protocol === 'nimbus:' && isTopFrame()) {
     if (profiles) api.profiles = profiles;
     if (passwords) api.passwords = passwords;
     if (extensions) api.extensions = extensions;
+    if (location.hostname === 'settings') {
+      api.updates = {
+        status: invoke('updates:status'),
+        check: invoke('updates:check'),
+        setAuto: invoke('updates:setAuto'),
+        restart: invoke('updates:restart'),
+        onChange: function (callback) { return subscribe('nimbus:updates:changed', callback); }
+      };
+    }
     if (location.hostname === 'passwords' || location.hostname === 'settings') {
       api.passwordStatus = invoke('passwords:status');
     }

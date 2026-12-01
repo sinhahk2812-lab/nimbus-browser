@@ -1,7 +1,9 @@
 'use strict';
 
 /**
- * Nimbus — main process entry point.
+ * Nimbus — the application's main process. Started by loader.js, which is
+ * the package's `main` and decides whether this copy or a newer one staged
+ * by the updater runs; every path in here is relative to this file.
  */
 
 const fs = require('fs');
@@ -86,6 +88,7 @@ function start() {
   ctx.profiles = require('./profiles').create(ctx);
   ctx.profiles.migrate();
 
+  ctx.updater = require('./updater').create(ctx);
   ctx.passwords = require('./passwords').create(ctx);
   ctx.extensions = require('./extensions').create(ctx);
   extensionWarningSink = ctx.extensions.noteWarning;
@@ -249,6 +252,7 @@ function start() {
     }
     // A clone in progress stops; what it left behind is removed at the next start.
     ctx.clone.abort();
+    ctx.updater.stop();
     ctx.profiles.flushAllSync();
   });
   app.on('will-quit', () => ctx.profiles.flushAllSync());
@@ -280,6 +284,8 @@ function start() {
     ctx.appMenu.install(themeProfileId);
 
     ready = true;
+    // Looks for a new version a little later, in the background; never restarts by itself.
+    ctx.updater.start();
     openInitial(urlsFromArgv(argv, process.cwd()).concat(earlyUrls), argvProfileId);
   }).catch((err) => {
     console.error('[nimbus] failed to start:', err);

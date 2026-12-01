@@ -22,6 +22,7 @@ const passwordSteps = require('./passwords.e2e');
 const regressionSteps = require('./regressions.e2e');
 const extensionSteps = require('./extensions.e2e');
 const tabMoveSteps = require('./tabmove.e2e');
+const updateSteps = require('./update.e2e');
 
 const results = [];
 const problems = [];
@@ -29,10 +30,10 @@ const scratchDirs = [];
 
 // NIMBUS_E2E_ONLY=profiles,passwords runs only those parts of the suite (to
 // loop one part while chasing an intermittent failure). The parts are: unit,
-// core, profiles, passwords, regressions, extensions, tabmove. The app is still
+// core, profiles, passwords, regressions, extensions, tabmove, update. The app is still
 // launched the same way; steps of the other parts are skipped, not counted.
 // The profiles part checks data the core part created, so core runs with it.
-const GROUPS = ['unit', 'core', 'profiles', 'passwords', 'regressions', 'extensions', 'tabmove'];
+const GROUPS = ['unit', 'core', 'profiles', 'passwords', 'regressions', 'extensions', 'tabmove', 'update'];
 const only = String(process.env.NIMBUS_E2E_ONLY || '').split(',').map((name) => name.trim()).filter(Boolean);
 for (const name of only) {
   if (GROUPS.indexOf(name) === -1) throw new Error('NIMBUS_E2E_ONLY: unknown part ' + JSON.stringify(name) + ' (parts: ' + GROUPS.join(', ') + ')');
@@ -126,6 +127,10 @@ async function main() {
 
   await step('extensions: unzip.js, crx.js and the manifest rules — archives that lie or try to escape, limits, CRX2/CRX3 headers, access sentences and warnings (plain Node, no app)', async () => {
     await extensionSteps.unitChecks(scratchDirs);
+  });
+
+  await step('update: version comparison, manifest rules, the loader\u2019s start-up decision and roll-back, and the release script (plain Node, no app)', async () => {
+    updateSteps.unitChecks(scratchDirs);
   });
 
   group = 'core';
@@ -1575,6 +1580,12 @@ async function main() {
    * ==================================================================== */
   group = 'tabmove';
   if (wants('tabmove')) await tabMoveSteps.run({ step, launch, makeDriver, problems, scratchDirs });
+
+  /* ======================================================================
+   * 19e. Self-update from a local release server (test/update.e2e.js)
+   * ==================================================================== */
+  group = 'update';
+  if (wants('update')) await updateSteps.run({ step, launch, makeDriver, problems, scratchDirs });
 
   await server.close();
   if (lateServer) await lateServer.close();

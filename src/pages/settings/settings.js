@@ -239,6 +239,156 @@
       $('about-version').textContent = '';
     });
 
+  /* --------------------------------------------------------------- updates */
+
+  // The state belongs to the application, not to the profile: every
+  // Settings page of every profile shows the same thing.
+  (function () {
+    var updates = api.updates;
+    var card = $('updates');
+    if (!updates || typeof updates.status !== 'function') return;
+
+    var statusIcon = $('update-status-icon');
+    var statusText = $('update-status-text');
+    var bar = $('update-progress');
+    var fill = $('update-progress-fill');
+    var note = $('update-note');
+    var link = $('update-link');
+    var action = $('update-action');
+    var auto = $('update-auto');
+    var linkUrl = '';
+    var shown = null;
+    var iconShown = '';
+
+    function setIcon(name, tone) {
+      var key = name + '/' + (tone || '');
+      if (key === iconShown) return;
+      iconShown = key;
+      kit.clear(statusIcon);
+      statusIcon.hidden = !name;
+      if (!name) return;
+      var node = kit.icon(name, 14, name === 'spinner' ? 'spinner' : '');
+      if (name === 'spinner') node.setAttribute('data-motion', 'essential');
+      statusIcon.appendChild(node);
+      if (tone) statusIcon.setAttribute('data-tone', tone);
+      else statusIcon.removeAttribute('data-tone');
+    }
+
+    function lastChecked(time) {
+      if (!time) return 'Not checked yet.';
+      var day = kit.startOfDay(Date.now()) === kit.startOfDay(time) ? 'today' : 'on ' + kit.formatDayMonth(time);
+      return 'Last checked ' + day + ' at ' + kit.formatClock(time) + '.';
+    }
+
+    function setLink(text, url) {
+      linkUrl = url || '';
+      link.hidden = !linkUrl;
+      link.textContent = text || '';
+    }
+
+    function paintUpdates(status) {
+      if (!status) return;
+      shown = status;
+      card.hidden = false;
+      var state = status.state;
+      var version = status.version || '';
+      var percent = null;
+      var label = 'Check for updates';
+      var primary = false;
+      var busy = false;
+      var text = '';
+      var extra = '';
+      setLink('', '');
+
+      if (state === 'off') {
+        setIcon('info');
+        text = 'Updates are off because this copy of Nimbus runs from its source code.';
+      } else if (state === 'checking') {
+        setIcon('spinner');
+        text = 'Checking for updates\u2026';
+        busy = true;
+      } else if (state === 'downloading') {
+        var progress = status.progress || { received: 0, total: 0 };
+        percent = progress.total > 0 ? Math.min(100, Math.floor((progress.received / progress.total) * 100)) : 0;
+        setIcon('download');
+        text = 'Downloading version ' + version + '\u2026 ' + percent + '%';
+        busy = true;
+      } else if (state === 'ready') {
+        setIcon('check', 'accent');
+        text = 'Version ' + version + ' is ready. Restart Nimbus to finish updating; your tabs will come back.';
+        label = 'Restart to update';
+        primary = true;
+        setLink('What\u2019s new in ' + version, status.releaseUrl);
+      } else if (state === 'up-to-date') {
+        setIcon('check', 'accent');
+        text = 'Nimbus is up to date. ' + lastChecked(status.lastCheck);
+      } else if (state === 'failed') {
+        setIcon('alert', 'warning');
+        text = (status.error && status.error.message) || 'Couldn\u2019t check for updates.';
+        label = 'Try again';
+      } else if (state === 'full-download') {
+        setIcon('info');
+        text = 'Version ' + version + ' is available, but it needs a new copy of Nimbus and can\u2019t be installed from here.';
+        setLink('Open the download page', status.releaseUrl);
+      } else if (state === 'bad-update') {
+        setIcon('alert', 'warning');
+        text = 'Version ' + version + ' didn\u2019t start properly on this computer, so Nimbus keeps using ' + status.currentVersion + '. It will try again with the next version.';
+        setLink('Open the download page', status.releaseUrl);
+      } else {
+        setIcon('');
+        text = lastChecked(status.lastCheck);
+      }
+
+      if (status.rolledBack && state !== 'bad-update' && state !== 'off') {
+        extra = 'Version ' + status.rolledBack.version + ' didn\u2019t start properly, so Nimbus went back to ' + status.currentVersion + '.';
+      }
+
+      statusText.textContent = text;
+      note.hidden = !extra;
+      note.textContent = extra;
+      bar.hidden = percent === null;
+      if (percent !== null) {
+        fill.style.width = percent + '%';
+        bar.setAttribute('aria-valuenow', String(percent));
+      }
+      action.textContent = label;
+      action.className = 'btn ' + (primary ? 'btn-primary' : 'btn-secondary');
+      action.disabled = busy || state === 'off';
+      action.setAttribute('data-action', state === 'ready' ? 'restart' : 'check');
+      auto.disabled = state === 'off';
+      auto.setAttribute('aria-checked', String(!!status.auto));
+
+      if (status.currentVersion) {
+        $('about-version').textContent = 'Version ' + status.currentVersion;
+      }
+    }
+
+    action.addEventListener('click', function () {
+      if (action.disabled) return;
+      var call = action.getAttribute('data-action') === 'restart' ? updates.restart : updates.check;
+      Promise.resolve().then(function () { return call(); }).then(function (result) {
+        if (result && typeof result === 'object') paintUpdates(result);
+      }, function () {
+        kit.toast('Couldn\u2019t reach the updater');
+      });
+    });
+    auto.addEventListener('click', function () {
+      if (auto.disabled) return;
+      var on = auto.getAttribute('aria-checked') !== 'true';
+      Promise.resolve().then(function () { return updates.setAuto(on); }).then(paintUpdates, function () {});
+    });
+    link.addEventListener('click', function () {
+      if (linkUrl) api.openUrl(linkUrl, { newTab: true });
+    });
+
+    try {
+      updates.onChange(paintUpdates);
+    } catch (err) {
+      /* the first status still paints */
+    }
+    Promise.resolve().then(function () { return updates.status(); }).then(paintUpdates, function () {});
+  })();
+
   /* -------------------------------------------- sections: spy + deep links */
 
   var subnav = $('subnav');

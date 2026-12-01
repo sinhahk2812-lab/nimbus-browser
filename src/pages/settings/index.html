@@ -229,6 +229,25 @@
                 <p class="about-tagline">A calm, personal web browser.</p>
               </div>
             </div>
+            <div class="card update-card" id="updates" hidden>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="update-label">Updates</span>
+                  <span class="settings-row-desc update-status" id="update-status" role="status" aria-live="polite"><span class="update-status-icon" id="update-status-icon"></span><span id="update-status-text"></span></span>
+                  <div class="progress update-progress" id="update-progress" role="progressbar" aria-labelledby="update-label" aria-valuemin="0" aria-valuemax="100" hidden><div class="progress-fill" id="update-progress-fill"></div></div>
+                  <span class="settings-row-desc" id="update-note" hidden></span>
+                  <button class="link-btn update-link" id="update-link" type="button" hidden></button>
+                </div>
+                <div class="settings-row-control"><button class="btn btn-secondary" id="update-action" type="button" aria-describedby="update-status">Check for updates</button></div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label" id="update-auto-label">Check automatically</span>
+                  <span class="settings-row-desc" id="update-auto-desc">About once a day Nimbus asks GitHub for a newer version and downloads it. It never restarts by itself.</span>
+                </div>
+                <div class="settings-row-control"><button class="switch" id="update-auto" type="button" role="switch" aria-checked="false" aria-labelledby="update-auto-label" aria-describedby="update-auto-desc"></button></div>
+              </div>
+            </div>
           </section>
         </div>
       </div>

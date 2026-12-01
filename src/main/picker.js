@@ -128,6 +128,7 @@ function create(ctx) {
         resolve();
       };
       wc.once('did-finish-load', done);
+      wc.once('did-finish-load', () => ctx.updater.noteWindowLoaded());
       wc.once('did-fail-load', done);
       current.once('closed', done);
     });

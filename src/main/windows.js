@@ -253,6 +253,8 @@ function create(ctx) {
     win.once('ready-to-show', show);
     wc.once('did-fail-load', show);
     wc.once('did-finish-load', show);
+    // The browser UI is up: an update started for the first time is good.
+    wc.once('did-finish-load', () => ctx.updater.noteWindowLoaded());
 
     win.on('closed', () => {
       records.delete(record.id);
@@ -304,7 +306,9 @@ function create(ctx) {
     const runtime = ctx.profiles.of(record);
     if (record.isFirstNormal && runtime) {
       const settings = runtime.store.settings.raw();
-      if (settings.startup === 'restore') {
+      // After "Restart to update" the tabs come back once, whatever the setting.
+      const afterUpdate = ctx.updater.takeRestoreOnce();
+      if (settings.startup === 'restore' || afterUpdate) {
         const saved = runtime.store.session.load();
         if (saved.tabs.length >= 1) return saved;
       }

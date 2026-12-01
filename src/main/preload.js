@@ -180,6 +180,13 @@ if (location.protocol === 'file:' && isTopFrame()) {
       onPopupSize: function (callback) { return subscribe('nimbus:extensions:popupSize', callback); }
     },
 
+    // Only whether an update is waiting, and the restart the user asks for.
+    updates: {
+      status: invoke('updates:status'),
+      restart: invoke('updates:restart'),
+      onChange: function (callback) { return subscribe('nimbus:updates:changed', callback); }
+    },
+
     permissions: {
       onRequest: function (callback) { return subscribe('nimbus:permissions:request', callback); },
       respond: invoke('permissions:respond')

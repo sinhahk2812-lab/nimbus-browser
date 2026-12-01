@@ -43,6 +43,25 @@
     if (zoomValue && zoomValue.isConnected) zoomValue.textContent = zoom + '%';
   });
 
+  /* ---------- update waiting for a restart ---------- */
+  // Application-wide state from main (updater.js). All the UI shows is a dot
+  // on the menu button and one extra row at the top of the menu.
+  var updateReady = '';
+  function paintUpdate(status) {
+    updateReady = status && status.state === 'ready' && status.version ? String(status.version) : '';
+    if (updateReady) btnMenu.setAttribute('data-update', 'ready');
+    else btnMenu.removeAttribute('data-update');
+    U.setLabel(btnMenu, updateReady ? 'Nimbus menu \u2014 update ready' : 'Nimbus menu');
+  }
+  if (NB.api.updates) {
+    try {
+      NB.api.updates.onChange(paintUpdate);
+      Promise.resolve(NB.api.updates.status()).then(paintUpdate, function () {});
+    } catch (err) {
+      /* no indicator */
+    }
+  }
+
   function appMenuItems() {
     var tab = T.active();
     var onNewTab = !tab || U.isNewTab(tab.url);
@@ -53,7 +72,18 @@
       if (extra) Object.keys(extra).forEach(function (k) { item[k] = extra[k]; });
       return item;
     }
-    return [
+    var update = updateReady ? [
+      {
+        label: 'Restart to update',
+        icon: 'download',
+        iconTone: 'accent',
+        hint: updateReady,
+        title: 'Version ' + updateReady + ' is ready. Your tabs come back after the restart.',
+        action: function () { U.safe(NB.api.updates.restart()); }
+      },
+      { separator: true }
+    ] : [];
+    return update.concat([
       cmd('New tab', 'plus', 'new-tab'),
       { label: 'New window', icon: 'window', hint: U.shortcut('new-window'), action: function () { U.safe(NB.api.win.newWindow()); } },
       { label: 'New private window', icon: 'private', hint: U.shortcut('new-private-window'), action: function () { U.safe(NB.api.win.newPrivateWindow()); } },
@@ -76,7 +106,7 @@
       { separator: true },
       cmd('Settings', 'settings', 'open-settings'),
       { label: 'About Nimbus', icon: 'logo', action: function () { T.openInternal('nimbus://settings/#about'); } }
-    ];
+    ]);
   }
 
   function openAppMenu() {
