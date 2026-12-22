@@ -1,0 +1,70 @@
+# Builds and publishes a Nimbus release when a version tag is pushed.
+#
+#   1. set "version" in package.json (and package-lock.json), commit, push
+#   2. git tag v<version> && git push origin v<version>
+#
+# The release gets the three files the in-app updater and Windows users need:
+#   nimbus-update.json, nimbus-app-<version>.zip, Nimbus-<version>-win-x64.zip
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # npm ci, not npm install: the Electron version must stay the one in
+      # package-lock.json, or installed copies are told to download in full.
+      - run: npm ci
+
+      - name: Tag must match package.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match package.json version $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - run: npm run check
+
+      - name: Build the update files
+        run: node scripts/make-release.js
+
+      - name: Build the Windows zip
+        run: bash scripts/make-win-zip.sh
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          files=(
+            "dist/release/nimbus-update.json"
+            "dist/release/nimbus-app-$VERSION.zip"
+            "dist/win/Nimbus-$VERSION-win-x64.zip"
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" --title "Nimbus $VERSION" --generate-notes --verify-tag
+          fi
