@@ -1,70 +1,81 @@
-# Builds and publishes a Nimbus release when a version tag is pushed.
-#
-#   1. set "version" in package.json (and package-lock.json), commit, push
-#   2. git tag v<version> && git push origin v<version>
+# Publishes a Nimbus release whenever main carries a version that has no
+# release yet. To release: set "version" in package.json (and
+# package-lock.json), commit, push to main. Nothing else is needed; the tag
+# v<version> is created here, on the commit that was built.
 #
 # The release gets the three files the in-app updater and Windows users need:
 #   nimbus-update.json, nimbus-app-<version>.zip, Nimbus-<version>-win-x64.zip
+#
+# To stop automatic releases, disable this workflow in the Actions tab.
 name: Release
 
 on:
   push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
+      - name: Is there anything to release?
+        id: plan
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::package.json version '$version' is not MAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released; nothing to do."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@v4
+        if: steps.plan.outputs.needed == 'true'
         with:
           node-version: 22
 
       # npm ci, not npm install: the Electron version must stay the one in
       # package-lock.json, or installed copies are told to download in full.
-      - run: npm ci
+      - name: Install
+        if: steps.plan.outputs.needed == 'true'
+        run: npm ci
 
-      - name: Tag must match package.json
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          if [ "v$version" != "$TAG" ]; then
-            echo "::error::tag $TAG does not match package.json version $version"
-            exit 1
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-
-      - run: npm run check
+      - name: Syntax check
+        if: steps.plan.outputs.needed == 'true'
+        run: npm run check
 
       - name: Build the update files
+        if: steps.plan.outputs.needed == 'true'
         run: node scripts/make-release.js
 
       - name: Build the Windows zip
+        if: steps.plan.outputs.needed == 'true'
         run: bash scripts/make-win-zip.sh
 
       - name: Publish
+        if: steps.plan.outputs.needed == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          files=(
-            "dist/release/nimbus-update.json"
-            "dist/release/nimbus-app-$VERSION.zip"
-            "dist/win/Nimbus-$VERSION-win-x64.zip"
-          )
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${files[@]}" --clobber
-          else
-            gh release create "$TAG" "${files[@]}" --title "Nimbus $VERSION" --generate-notes --verify-tag
-          fi
+          gh release create "v$VERSION" \
+            "dist/release/nimbus-update.json" \
+            "dist/release/nimbus-app-$VERSION.zip" \
+            "dist/win/Nimbus-$VERSION-win-x64.zip" \
+            --target "$GITHUB_SHA" --title "Nimbus $VERSION" --generate-notes

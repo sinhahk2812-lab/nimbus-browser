@@ -567,6 +567,13 @@ right-click → Open on macOS.
 A release on GitHub carries three files. Two are the in-app update; the third
 is the full download for new installs and for the times Electron changes.
 
+**Automatic:** `.github/workflows/release.yml` does all of this on GitHub.
+Whenever `main` carries a `package.json` version that has no release yet, it
+builds the three files and publishes release `v<version>` (creating the tag).
+So a release is: raise the version, commit, push to `main`. Disable the
+workflow in the Actions tab to stop that. The steps below are the same thing
+by hand.
+
 1. Raise `version` in `package.json` (`MAJOR.MINOR.PATCH`, digits only — the
    updater compares versions as three numbers and takes nothing with a suffix)
    and commit.
