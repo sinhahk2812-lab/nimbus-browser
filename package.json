@@ -1,7 +1,7 @@
 {
   "name": "nimbus-browser",
   "productName": "Nimbus",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Nimbus — a calm, private-by-default desktop web browser built on Electron.",
   "main": "src/main/loader.js",
   "scripts": {

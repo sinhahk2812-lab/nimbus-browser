@@ -32,6 +32,43 @@ const { buildRelease } = require('../scripts/make-release');
 
 const ELECTRON = String(require(path.join(ROOT, 'node_modules', 'electron', 'package.json')).version);
 const BUNDLED = String(require(path.join(ROOT, 'package.json')).version);
+
+/*
+ * No step below may name a version outright: the releases it publishes are
+ * counted from the version package.json has today (the "bundled" one), so
+ * the suite does not change when that version is raised.
+ */
+if (!core.parseVersion(BUNDLED)) throw new Error('package.json version ' + JSON.stringify(BUNDLED) + ' is not MAJOR.MINOR.PATCH');
+const MAX_PART = 999999; // update-core.js: a part of a version has at most six digits
+
+/** The n-th version after the bundled one (n from 1 to 7), in rising order. */
+function upFrom(n) {
+  const [major, minor, patch] = core.parseVersion(BUNDLED);
+  if (patch + 7 <= MAX_PART) return major + '.' + minor + '.' + (patch + n);
+  if (minor < MAX_PART) return major + '.' + (minor + 1) + '.' + n;
+  return (major + 1) + '.0.' + n;
+}
+const V1 = upFrom(1), V2 = upFrom(2), V5 = upFrom(5), V6 = upFrom(6), V7 = upFrom(7);
+
+/** A version older than the bundled one; null only for 0.0.0, which has none. */
+const OLDER = (() => {
+  const parts = core.parseVersion(BUNDLED);
+  for (let i = 2; i >= 0; i -= 1) {
+    if (parts[i] > 0) {
+      parts[i] -= 1;
+      return parts.join('.');
+    }
+  }
+  return null;
+})();
+
+/** Names of staged versions as listDir() gives them (sorted as text, so 1.0.10 comes before 1.0.9). */
+const dirNames = (...versions) => versions.slice().sort().join();
+/** `text` as the source of a regular expression that matches exactly it. */
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** An Electron version that is not the installed one. */
+const OTHER_ELECTRON = (parseInt(ELECTRON, 10) + 1) + '.0.0';
+
 const SHOTS = process.env.NIMBUS_E2E_UPDATE_SHOTS || '';
 const TAGLINE = 'A calm, personal web browser.';
 
@@ -90,7 +127,7 @@ function unitChecks(scratchDirs) {
   assert(d.run === null, 'staged versions equal to or older than the install are ignored (no downgrade)', d);
   d = decide(null, [staged('1.0.5')], '1.0.5');
   assert(d.run === null, 'after a full download of the same version the staged copy is not used', d);
-  d = decide(null, [staged('1.0.4', '44.0.0'), staged('1.0.2')]);
+  d = decide(null, [staged('1.0.4', OTHER_ELECTRON), staged('1.0.2')]);
   assertEqual(d.run.version, '1.0.2', 'a copy staged for another Electron is passed over');
   d = decide({ format: 1, boot: { version: '1.0.3', status: 'pending' }, failed: [] }, [staged('1.0.3'), staged('1.0.2')]);
   assert(d.run.version === '1.0.2' && d.rolledBack.join() === '1.0.3' && d.state.failed.length === 1 && d.state.failed[0].version === '1.0.3' &&
@@ -417,8 +454,8 @@ async function run(options) {
     boot: { version: global.__nimbusBoot.version, staged: global.__nimbusBoot.staged, dir: global.__nimbusBoot.dir, bundledVersion: global.__nimbusBoot.bundledVersion }
   }));
 
-  const r101 = makeRelease('1.0.1', scratch);
-  const r102 = makeRelease('1.0.2', scratch);
+  const next = makeRelease(V1, scratch);     // the release right after the bundled version
+  const second = makeRelease(V2, scratch);   // and the one after that
 
   /* ---- the bundled version, nothing published -------------------------- */
 
@@ -450,7 +487,7 @@ async function run(options) {
     ui = await shown();
     assertEqual(ui.text, 'Couldn\u2019t reach the update server. Check your connection and try again.', 'offline message');
     server.state.mode = 'garbage';
-    server.state.version = '1.0.1';
+    server.state.version = V1;
     result = await check('failed');
     assertEqual(result.error.code, 'bad-manifest', 'error code for a manifest that is not JSON');
     await session.drainMainErrors();
@@ -466,22 +503,24 @@ async function run(options) {
     let result = await check('up-to-date');
     assert((await shownText()).indexOf('Nimbus is up to date. Last checked today at ') === 0, 'up-to-date line', await shownText());
     assert(result.lastCheck > Date.now() - 60000, 'the time of the check is kept', result.lastCheck);
-    server.publish(makeRelease('0.9.9', scratch));
-    result = await check('up-to-date');
+    if (OLDER) {
+      server.publish(makeRelease(OLDER, scratch));
+      result = await check('up-to-date');
+    }
     assertEqual(server.count('payload'), 0, 'package requests');
     assertEqual(listDir(paths(dataA).versions).length, 0, 'nothing staged');
     assertEqual(core.readJson(paths(dataA).prefs).lastCheck, result.lastCheck, 'the time of the check is on disk');
   });
 
   await step('update: a version built for another Electron (or a newer loader) is not staged; Settings says a full download is needed and links to the release', async () => {
-    server.publish(r101, { manifest: { electron: '99.0.0' } });
+    server.publish(next, { manifest: { electron: OTHER_ELECTRON } });
     let result = await check('full-download');
     let ui = await shown();
-    assertEqual(ui.text, 'Version 1.0.1 is available, but it needs a new copy of Nimbus and can\u2019t be installed from here.', 'full-download line');
+    assertEqual(ui.text, 'Version ' + V1 + ' is available, but it needs a new copy of Nimbus and can\u2019t be installed from here.', 'full-download line');
     assertEqual(ui.link, 'Open the download page', 'link');
-    assertEqual(result.releaseUrl, core.RELEASES_URL + '/tag/v1.0.1', 'where the link goes');
+    assertEqual(result.releaseUrl, core.RELEASES_URL + '/tag/v' + V1, 'where the link goes');
     assertEqual(ui.button, 'Check for updates', 'button');
-    server.publish(r101, { manifest: { loaderApi: 2 } });
+    server.publish(next, { manifest: { loaderApi: 2 } });
     result = await check('full-download');
     assertEqual((await shown()).link, 'Open the download page', 'the same for a newer loader');
     assertEqual(server.count('payload'), 0, 'package requests so far');
@@ -489,9 +528,9 @@ async function run(options) {
   });
 
   await step('update: a package with the wrong SHA-256 is rejected and discarded', async () => {
-    const tampered = Buffer.from(r101.zip);
+    const tampered = Buffer.from(next.zip);
     tampered[tampered.length - 40] ^= 0xff;
-    server.publish(r101, { bytes: tampered });
+    server.publish(next, { bytes: tampered });
     const result = await check('failed');
     assertEqual(result.error.code, 'checksum', 'error code');
     assertEqual((await shown()).text, 'The downloaded update didn\u2019t match its checksum, so it was discarded.', 'message');
@@ -499,22 +538,22 @@ async function run(options) {
     assertEqual(listDir(paths(dataA).versions).length, 0, 'nothing staged');
     assertEqual(listDir(paths(dataA).tmp).length, 0, 'nothing left in tmp');
     // right size and checksum for the manifest, but cut short on the way
-    server.publish(r101, { bytes: r101.zip.subarray(0, r101.zip.length - 100) });
+    server.publish(next, { bytes: next.zip.subarray(0, next.zip.length - 100) });
     assertEqual((await check('failed')).error.code, 'checksum', 'a package shorter than announced');
   });
 
   await step('update: an oversized package is rejected — by the size the manifest declares, and by the bytes actually sent', async () => {
     const before = server.count('payload');
-    server.publish(r101, { manifest: { size: 41 * 1024 * 1024 } });
+    server.publish(next, { manifest: { size: 41 * 1024 * 1024 } });
     let result = await check('failed');
     assertEqual(result.error.code, 'too-large', 'declared size over the limit');
     assertEqual(server.count('payload'), before, 'a package declared too large is not even requested');
     assertEqual((await shown()).text, 'The update is larger than Nimbus accepts.', 'message');
-    const padded = Buffer.concat([r101.zip, Buffer.alloc(5000, 1)]);
-    server.publish(r101, { bytes: padded });
+    const padded = Buffer.concat([next.zip, Buffer.alloc(5000, 1)]);
+    server.publish(next, { bytes: padded });
     result = await check('failed');
     assertEqual(result.error.code, 'too-large', 'more bytes announced than the manifest allows');
-    server.publish(r101, { bytes: padded });
+    server.publish(next, { bytes: padded });
     server.state.chunked = true;
     result = await check('failed');
     assertEqual(result.error.code, 'too-large', 'more bytes sent than the manifest allows, without announcing them');
@@ -522,7 +561,8 @@ async function run(options) {
   });
 
   await step('update: archives with unsafe paths, links or files outside src/ are rejected and write nothing', async () => {
-    const pkg = JSON.stringify({ name: 'nimbus-browser', version: '1.0.1', main: 'src/main/loader.js' });
+    const pkgOf = (version) => JSON.stringify({ name: 'nimbus-browser', version, main: 'src/main/loader.js' });
+    const pkg = pkgOf(V1);
     const base = [{ name: 'package.json', data: pkg }, { name: 'src/main/main.js', data: 'require("fs").writeFileSync("/tmp/nimbus-should-never-run", "x");' }];
     const cases = {
       'a path that climbs out': [{ name: '../escape.js', data: 'x' }],
@@ -535,16 +575,16 @@ async function run(options) {
     };
     for (const label of Object.keys(cases)) {
       const bytes = makeZip(base.concat(cases[label]));
-      server.publish({ manifest: manifestFor('1.0.1', bytes), zip: bytes });
+      server.publish({ manifest: manifestFor(V1, bytes), zip: bytes });
       const result = await check('failed');
       assertEqual(result.error.code, 'bad-package', 'error code for ' + label);
     }
     assertEqual((await shown()).text, 'The downloaded update wasn\u2019t a valid Nimbus package, so it was discarded.', 'message');
     const incomplete = makeZip([{ name: 'package.json', data: pkg }]);
-    server.publish({ manifest: manifestFor('1.0.1', incomplete), zip: incomplete });
+    server.publish({ manifest: manifestFor(V1, incomplete), zip: incomplete });
     assertEqual((await check('failed')).error.code, 'bad-package', 'a package without main.js');
-    const wrongVersion = makeZip([{ name: 'package.json', data: pkg.replace('1.0.1', '1.0.7') }, base[1]]);
-    server.publish({ manifest: manifestFor('1.0.1', wrongVersion), zip: wrongVersion });
+    const wrongVersion = makeZip([{ name: 'package.json', data: pkgOf(V7) }, base[1]]);
+    server.publish({ manifest: manifestFor(V1, wrongVersion), zip: wrongVersion });
     assertEqual((await check('failed')).error.code, 'bad-package', 'a package whose package.json names another version');
     const p = paths(dataA);
     assertEqual(listDir(p.versions).length, 0, 'nothing staged');
@@ -557,7 +597,7 @@ async function run(options) {
   await step('update: a redirect to another address is not followed', async () => {
     const before = server.state.requests.length;
     server.state.mode = 'redirect-away';
-    server.state.awayTo = 'http://localhost:' + server.base.split(':').pop() + '/download/v1.0.1/nimbus-update.json';
+    server.state.awayTo = 'http://localhost:' + server.base.split(':').pop() + '/download/v' + V1 + '/nimbus-update.json';
     const result = await check('failed');
     assertEqual(result.error.code, 'server', 'error code');
     assertEqual(server.state.requests.length, before + 1, 'only the first request was made');
@@ -571,7 +611,7 @@ async function run(options) {
     page = await d.waitForActive(/^nimbus:\/\/settings\//);
     await waitFor(() => page.evaluate(() => !document.getElementById('updates').hidden), 'the Updates card');
 
-    server.publish(r101);
+    server.publish(next);
     server.state.slow = true;
     const payloadsBefore = server.count('payload');
     await page.locator('#update-action').click();
@@ -579,11 +619,12 @@ async function run(options) {
       const value = await status();
       return value.state === 'downloading' && value.progress && value.progress.received > 0 && server.waitingSlow() ? value : null;
     }, 'the download to be under way');
-    assertEqual(during.progress.total, r101.zip.length, 'the total is the size the manifest names');
+    assertEqual(during.progress.total, next.zip.length, 'the total is the size the manifest names');
     assert(during.progress.received < during.progress.total, 'part of the package has arrived', during.progress);
+    const downloadingLine = new RegExp('^Downloading version ' + literal(V1) + '… [1-9]\\d?%$');
     const mid = await waitFor(async () => {
       const value = await shown();
-      return /^Downloading version 1\.0\.1… [1-9]\d?%$/.test(value.text) ? value : null;
+      return downloadingLine.test(value.text) ? value : null;
     }, 'the page to show the download');
     assert(mid.progress && mid.disabled, 'a progress bar is shown and the button is off while downloading', mid);
     assertEqual(await page.evaluate(() => document.getElementById('update-progress').getAttribute('aria-valuenow')), /(\d+)%/.exec(mid.text)[1], 'the bar has the same value as the text');
@@ -595,25 +636,25 @@ async function run(options) {
       const value = await status();
       return value.state === 'ready' ? value : null;
     }, 'the update to be ready', { timeout: 20000 });
-    assertEqual(result.version, '1.0.1', 'the version that is ready');
+    assertEqual(result.version, V1, 'the version that is ready');
     assertEqual(server.count('payload'), payloadsBefore + 1, 'the package was fetched once');
     const ui = await waitFor(async () => {
       const value = await shown();
       return value.button === 'Restart to update' ? value : null;
     }, 'the restart button');
     assert(ui.primary && !ui.disabled && !ui.progress, 'the restart is the primary action', ui);
-    assertEqual(ui.text, 'Version 1.0.1 is ready. Restart Nimbus to finish updating; your tabs will come back.', 'ready line');
-    assertEqual(ui.link, 'What\u2019s new in 1.0.1', 'link to the release');
+    assertEqual(ui.text, 'Version ' + V1 + ' is ready. Restart Nimbus to finish updating; your tabs will come back.', 'ready line');
+    assertEqual(ui.link, 'What\u2019s new in ' + V1, 'link to the release');
     assertEqual(ui.version, 'Version ' + BUNDLED, 'the running version has not changed');
     await shot('2-ready');
 
     // on disk: a complete copy, and nothing else
     const p = paths(dataA);
-    assertEqual(listDir(p.versions).join(), '1.0.1', 'staged versions');
+    assertEqual(listDir(p.versions).join(), V1, 'staged versions');
     assertEqual(listDir(p.tmp).length, 0, 'tmp is empty again');
-    const staged = core.readStaged(dataA, '1.0.1');
-    assert(staged && staged.sha256 === r101.manifest.sha256 && staged.electron === ELECTRON, 'the staged copy is complete and names its checksum', staged);
-    assertEqual(fs.readFileSync(path.join(p.version('1.0.1'), 'src', 'main', 'unzip.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'src', 'main', 'unzip.js'), 'utf8'), 'a staged file has the packaged contents');
+    const staged = core.readStaged(dataA, V1);
+    assert(staged && staged.sha256 === next.manifest.sha256 && staged.electron === ELECTRON, 'the staged copy is complete and names its checksum', staged);
+    assertEqual(fs.readFileSync(path.join(p.version(V1), 'src', 'main', 'unzip.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'src', 'main', 'unzip.js'), 'utf8'), 'a staged file has the packaged contents');
     assertEqual(core.readState(dataA).boot, null, 'nothing is marked for start-up until the loader picks it');
     const info = await running();
     assert(info.version === BUNDLED && !info.boot.staged, 'the running code is still the bundled one', info);
@@ -625,7 +666,7 @@ async function run(options) {
     await chrome.locator('#btn-menu').click();
     await waitFor(() => d.popoverOpen('app-menu'), 'the app menu');
     const rows = await chrome.evaluate(() => Array.from(document.querySelectorAll('.menu-app .menu-row')).map((row) => row.textContent));
-    assertEqual(rows[0], 'Restart to update1.0.1', 'the first row of the menu');
+    assertEqual(rows[0], 'Restart to update' + V1, 'the first row of the menu');
     await d.key('Escape');
     await waitFor(async () => !(await d.popoverOpen('app-menu')), 'the menu to close');
 
@@ -651,16 +692,16 @@ async function run(options) {
 
     await start(dataA, '400');
     const info = await running();
-    assertEqual(info.version, '1.0.1', 'app.getVersion() after the restart');
-    assertEqual(info.marker, 'main 1.0.1', 'the main process runs the staged main.js');
-    assert(info.boot.staged && info.boot.bundledVersion === BUNDLED && path.resolve(info.boot.dir) === path.resolve(paths(dataA).version('1.0.1')), 'the loader chose the staged copy', info.boot);
+    assertEqual(info.version, V1, 'app.getVersion() after the restart');
+    assertEqual(info.marker, 'main ' + V1, 'the main process runs the staged main.js');
+    assert(info.boot.staged && info.boot.bundledVersion === BUNDLED && path.resolve(info.boot.dir) === path.resolve(paths(dataA).version(V1)), 'the loader chose the staged copy', info.boot);
     const uiPath = decodeURIComponent(new URL(session.ui.url()).pathname);
-    assert(uiPath.indexOf(path.join(paths(dataA).version('1.0.1'), 'src', 'renderer', 'index.html')) !== -1, 'the browser UI is loaded from the staged copy', uiPath);
+    assert(uiPath.indexOf(path.join(paths(dataA).version(V1), 'src', 'renderer', 'index.html')) !== -1, 'the browser UI is loaded from the staged copy', uiPath);
     const state = await waitFor(() => {
       const value = core.readState(dataA);
       return value.boot && value.boot.status === 'good' ? value : null;
     }, 'the version to be marked good once a window has loaded');
-    assertEqual(state.boot.version, '1.0.1', 'the version marked good');
+    assertEqual(state.boot.version, V1, 'the version marked good');
 
     // tabs came back although "On startup" is "Open the new tab page"
     assertEqual((await d.settings()).startup, 'newtab', 'the start-up setting');
@@ -673,8 +714,8 @@ async function run(options) {
     // pages, preloads and the request guard all come from the staged copy
     await openSettings();
     const ui = await shown();
-    assertEqual(ui.version, 'Version 1.0.1', 'Settings shows the new version');
-    assertEqual(await page.evaluate(() => document.querySelector('.about-tagline').textContent), TAGLINE + ' (page 1.0.1)', 'nimbus:// pages are served from the staged copy');
+    assertEqual(ui.version, 'Version ' + V1, 'Settings shows the new version');
+    assertEqual(await page.evaluate(() => document.querySelector('.about-tagline').textContent), TAGLINE + ' (page ' + V1 + ')', 'nimbus:// pages are served from the staged copy');
     assertEqual(ui.button, 'Check for updates', 'nothing is waiting any more');
     assertEqual(await session.ui.evaluate(() => document.getElementById('btn-menu').hasAttribute('data-update')), false, 'no indicator');
     const web = await d.go(server.base + '/page/after');
@@ -689,7 +730,7 @@ async function run(options) {
     await stop();
 
     // The last check was 25 hours ago: the next start checks by itself, and downloads what it finds.
-    server.publish(r102);
+    server.publish(second);
     const prefsFile = paths(dataA).prefs;
     const prefs = core.readJson(prefsFile);
     assert(prefs.auto === true && prefs.lastCheck > 0 && prefs.restoreOnce === false, 'the updater\u2019s settings on disk', prefs);
@@ -697,8 +738,8 @@ async function run(options) {
     await start(dataA, '400');
     await waitFor(() => server.count('manifest') === before + 1, 'the automatic check');
     await waitFor(() => session.ui.evaluate(() => document.getElementById('btn-menu').getAttribute('data-update') === 'ready'), 'the update found automatically to be ready', { timeout: 20000 });
-    assertEqual(listDir(paths(dataA).versions).join(), '1.0.1,1.0.2', 'the running version and the new one');
-    assert((await running()).version === '1.0.1', 'nothing restarted by itself');
+    assertEqual(listDir(paths(dataA).versions).join(), dirNames(V1, V2), 'the running version and the new one');
+    assert((await running()).version === V1, 'nothing restarted by itself');
     assertEqual((await d.tabs()).length, 1, 'tabs are not brought back by an ordinary start');
     await sleep(1200);
     assertEqual(server.count('manifest'), before + 1, 'one automatic check, not more');
@@ -723,18 +764,18 @@ async function run(options) {
     const before = server.count('manifest');
     await start(dataA, '300');
     const info = await running();
-    assert(info.version === '1.0.2' && info.marker === 'main 1.0.2' && info.boot.staged, 'version 1.0.2 is running', info);
-    await waitFor(() => listDir(paths(dataA).versions).join() === '1.0.2', 'the older staged version to be removed', { timeout: 15000 });
+    assert(info.version === V2 && info.marker === 'main ' + V2 && info.boot.staged, 'version ' + V2 + ' is running', info);
+    await waitFor(() => listDir(paths(dataA).versions).join() === V2, 'the older staged version to be removed', { timeout: 15000 });
     await waitFor(() => {
       const state = core.readState(dataA);
-      return state.boot && state.boot.version === '1.0.2' && state.boot.status === 'good';
-    }, '1.0.2 to be marked good');
+      return state.boot && state.boot.version === V2 && state.boot.status === 'good';
+    }, V2 + ' to be marked good');
     await sleep(1000);
     assertEqual(server.count('manifest'), before, 'no automatic check while "Check automatically" is off');
     await openSettings();
     const ui = await shown();
-    assert(ui.version === 'Version 1.0.2' && ui.auto === 'false', 'Settings after the second update', ui);
-    // a manual check still works, and 1.0.2 is the latest
+    assert(ui.version === 'Version ' + V2 && ui.auto === 'false', 'Settings after the second update', ui);
+    // a manual check still works, and the running version is the latest
     await check('up-to-date');
     await stop();
   });
@@ -742,20 +783,22 @@ async function run(options) {
   /* ---- roll-back, in a data folder of its own -------------------------- */
 
   await step('update: a version that throws while it starts is rolled back — Nimbus runs the bundled code again and Settings says so', async () => {
-    const broken = makeRelease('1.0.5', scratch, 'throw');
+    const broken = makeRelease(V5, scratch, 'throw');
     server.publish(broken);
     await start(dataB);
     await openSettings();
     await check('ready');
     await restartVia(() => page.locator('#update-action').click());
-    assertEqual(listDir(paths(dataB).versions).join(), '1.0.5', 'the broken version is staged');
+    assertEqual(listDir(paths(dataB).versions).join(), V5, 'the broken version is staged');
 
     // The start that meets the broken version (without the harness: it ends by itself).
     const boot = await bootUntilExit(dataB, envFor());
-    assertEqual(boot.code, 1, 'exit code of the start that could not load the update (' + boot.stderr.split('\n')[0] + ')');
-    assert(/update 1\.0\.5 could not be loaded; going back to/.test(boot.stderr), 'the reason is on stderr', boot.stderr.slice(0, 300));
+    // What Nimbus itself wrote; Chromium's own lines (no D-Bus here, and the like) are not its reason.
+    const said = boot.stderr.split('\n').filter((line) => line.indexOf('[nimbus]') !== -1).join('\n');
+    assertEqual(boot.code, 1, 'exit code of the start that could not load the update (' + (said || boot.stderr.split('\n')[0]) + ')');
+    assert(said.indexOf('update ' + V5 + ' could not be loaded; going back to ' + BUNDLED + ':') !== -1, 'the reason is on stderr', said || boot.stderr.slice(0, 300));
     let state = core.readState(dataB);
-    assert(state.boot === null && state.failed.length === 1 && state.failed[0].version === '1.0.5' && /broken on purpose/.test(state.failed[0].reason), 'the version is on the failed list', state);
+    assert(state.boot === null && state.failed.length === 1 && state.failed[0].version === V5 && /broken on purpose/.test(state.failed[0].reason), 'the version is on the failed list', state);
 
     await start(dataB, '300');
     const info = await running();
@@ -764,13 +807,13 @@ async function run(options) {
     await openSettings();
     let ui = await shown();
     assertEqual(ui.version, 'Version ' + BUNDLED, 'the version shown');
-    assertEqual(ui.note, 'Version 1.0.5 didn\u2019t start properly, so Nimbus went back to ' + BUNDLED + '.', 'Settings reports the roll-back');
+    assertEqual(ui.note, 'Version ' + V5 + ' didn\u2019t start properly, so Nimbus went back to ' + BUNDLED + '.', 'Settings reports the roll-back');
 
     // the same build is not fetched or staged again
     const payloads = server.count('payload');
     await check('bad-update');
     ui = await shown();
-    assertEqual(ui.text, 'Version 1.0.5 didn\u2019t start properly on this computer, so Nimbus keeps using ' + BUNDLED + '. It will try again with the next version.', 'bad-update line');
+    assertEqual(ui.text, 'Version ' + V5 + ' didn\u2019t start properly on this computer, so Nimbus keeps using ' + BUNDLED + '. It will try again with the next version.', 'bad-update line');
     assertEqual(ui.link, 'Open the download page', 'link');
     assertEqual(server.count('payload'), payloads, 'the failed build is not downloaded again');
     assertEqual(listDir(paths(dataB).versions).length, 0, 'nothing staged');
@@ -779,7 +822,7 @@ async function run(options) {
   });
 
   await step('update: a version that dies before any window loads stays "pending" and is rolled back at the next start; a fixed version then installs', async () => {
-    const dying = makeRelease('1.0.6', scratch, 'exit');
+    const dying = makeRelease(V6, scratch, 'exit');
     server.publish(dying);
     await check('ready');
     await restartVia(() => page.locator('#update-action').click());
@@ -787,15 +830,15 @@ async function run(options) {
     const boot = await bootUntilExit(dataB, envFor());
     assertEqual(boot.code, 7, 'the broken start ended the way the package makes it end');
     let state = core.readState(dataB);
-    assert(state.boot && state.boot.version === '1.0.6' && state.boot.status === 'pending', 'it was marked pending and never became good', state);
+    assert(state.boot && state.boot.version === V6 && state.boot.status === 'pending', 'it was marked pending and never became good', state);
 
     await start(dataB);
     let info = await running();
     assert(info.version === BUNDLED && !info.boot.staged, 'the next start runs the bundled code', info);
     state = core.readState(dataB);
-    assert(state.boot === null && state.failed.some((item) => item.version === '1.0.6' && item.reason === 'did not finish starting'), 'the pending version is on the failed list', state);
+    assert(state.boot === null && state.failed.some((item) => item.version === V6 && item.reason === 'did not finish starting'), 'the pending version is on the failed list', state);
     await openSettings();
-    assertEqual((await shown()).note, 'Version 1.0.6 didn\u2019t start properly, so Nimbus went back to ' + BUNDLED + '.', 'Settings reports the newest roll-back');
+    assertEqual((await shown()).note, 'Version ' + V6 + ' didn\u2019t start properly, so Nimbus went back to ' + BUNDLED + '.', 'Settings reports the newest roll-back');
     if (SHOTS) {
       await page.evaluate(() => window.nimbusPage.settings.set({ theme: 'dark' }));
       await sleep(500);
@@ -804,14 +847,14 @@ async function run(options) {
     }
 
     // a later, working release is taken as usual
-    const fixed = makeRelease('1.0.7', scratch);
+    const fixed = makeRelease(V7, scratch);
     server.publish(fixed);
     await check('ready');
     await restartVia(() => page.locator('#update-action').click());
     await start(dataB, '300');
     info = await running();
-    assert(info.version === '1.0.7' && info.marker === 'main 1.0.7', 'the fixed version runs', info);
-    await waitFor(() => listDir(paths(dataB).versions).join() === '1.0.7', 'only the running version to remain', { timeout: 15000 });
+    assert(info.version === V7 && info.marker === 'main ' + V7, 'the fixed version runs', info);
+    await waitFor(() => listDir(paths(dataB).versions).join() === V7, 'only the running version to remain', { timeout: 15000 });
     await openSettings();
     assertEqual((await shown()).note, '', 'no roll-back notice once a newer version runs');
     await stop();
