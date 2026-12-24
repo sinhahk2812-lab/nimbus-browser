@@ -33,6 +33,9 @@ const warningListeners = process.listeners('warning');
 process.removeAllListeners('warning');
 process.on('warning', (warning) => {
   if (warning && warning.name === 'electron' && /^Failed to load URL: /.test(String(warning.message))) return;
+  // node:sqlite is a built-in used by the Chrome importer; its one-time
+  // "experimental feature" notice is expected and not application output.
+  if (warning && warning.name === 'ExperimentalWarning' && /SQLite/i.test(String(warning.message))) return;
   if (warning && warning.name === 'ExtensionLoadWarning') {
     if (extensionWarningSink) extensionWarningSink(String(warning.message));
     return;
@@ -106,6 +109,7 @@ function start() {
   ctx.tabmove = require('./tabmove').create(ctx);
   ctx.picker = require('./picker').create(ctx);
   ctx.clone = require('./profile-clone').create(ctx);
+  ctx.chromeImport = require('./chrome-import').create(ctx);
 
   /* ---- app-global state that follows the focused profile ---------------- */
 
@@ -250,8 +254,9 @@ function start() {
       Promise.race([ctx.passwords.clearClipboardNow(), new Promise((resolve) => setTimeout(resolve, 500))]).then(done, done);
       return;
     }
-    // A clone in progress stops; what it left behind is removed at the next start.
+    // A clone or Chrome import in progress stops; what it left behind is removed at the next start.
     ctx.clone.abort();
+    ctx.chromeImport.abort();
     ctx.updater.stop();
     ctx.profiles.flushAllSync();
   });

@@ -21,6 +21,7 @@ const DEFAULT_ID = 'default';
 const DEFAULT_NAME = 'Personal';
 const ID_PATTERN = /^p[0-9a-f]{8}$/;
 const CLONE_DIR_PATTERN = /^\.clone-/;
+const IMPORT_DIR_PATTERN = /^\.chrome-import-/;
 const MAX_PROFILES = 24;
 const MAX_NAME = 32;
 const CLOSE_TIMEOUT_MS = 5000;
@@ -261,9 +262,9 @@ function houseKeeping(userData, registry) {
   const profilesRoot = path.join(userData, PROFILES_DIR);
   const partitionsRoot = path.join(userData, PARTITIONS_DIR);
 
-  // Abandoned clone jobs.
+  // Abandoned clone or Chrome-import jobs.
   for (const name of listDirs(profilesRoot)) {
-    if (CLONE_DIR_PATTERN.test(name)) removeTree(path.join(profilesRoot, name));
+    if (CLONE_DIR_PATTERN.test(name) || IMPORT_DIR_PATTERN.test(name)) removeTree(path.join(profilesRoot, name));
   }
 
   // Partitions of profiles deleted while their session was alive.

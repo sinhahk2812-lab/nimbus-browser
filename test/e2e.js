@@ -23,6 +23,7 @@ const regressionSteps = require('./regressions.e2e');
 const extensionSteps = require('./extensions.e2e');
 const tabMoveSteps = require('./tabmove.e2e');
 const updateSteps = require('./update.e2e');
+const chromeImportSteps = require('./chrome-import.e2e');
 
 const results = [];
 const problems = [];
@@ -33,7 +34,7 @@ const scratchDirs = [];
 // core, profiles, passwords, regressions, extensions, tabmove, update. The app is still
 // launched the same way; steps of the other parts are skipped, not counted.
 // The profiles part checks data the core part created, so core runs with it.
-const GROUPS = ['unit', 'core', 'profiles', 'passwords', 'regressions', 'extensions', 'tabmove', 'update'];
+const GROUPS = ['unit', 'core', 'profiles', 'passwords', 'regressions', 'extensions', 'tabmove', 'update', 'chromeImport'];
 const only = String(process.env.NIMBUS_E2E_ONLY || '').split(',').map((name) => name.trim()).filter(Boolean);
 for (const name of only) {
   if (GROUPS.indexOf(name) === -1) throw new Error('NIMBUS_E2E_ONLY: unknown part ' + JSON.stringify(name) + ' (parts: ' + GROUPS.join(', ') + ')');
@@ -131,6 +132,10 @@ async function main() {
 
   await step('update: version comparison, manifest rules, the loader\u2019s start-up decision and roll-back, and the release script (plain Node, no app)', async () => {
     updateSteps.unitChecks(scratchDirs);
+  });
+
+  await step('chrome-import: decryptors (Linux v10 "peanuts", Windows v10 GCM, v20 reported) and the Chrome-format parsers (plain Node, no app)', async () => {
+    chromeImportSteps.unitChecks(scratchDirs);
   });
 
   group = 'core';
@@ -1586,6 +1591,12 @@ async function main() {
    * ==================================================================== */
   group = 'update';
   if (wants('update')) await updateSteps.run({ step, launch, makeDriver, problems, scratchDirs });
+
+  /* ======================================================================
+   * 19f. Import from Chrome (test/chrome-import.e2e.js)
+   * ==================================================================== */
+  group = 'chromeImport';
+  if (wants('chromeImport')) await chromeImportSteps.run({ step, launch, makeDriver, problems, scratchDirs });
 
   await server.close();
   if (lateServer) await lateServer.close();

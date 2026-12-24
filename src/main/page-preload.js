@@ -64,6 +64,17 @@ if (location.protocol === 'nimbus:' && isTopFrame()) {
     onCloneProgress: function (callback) { return subscribe('nimbus:profiles:cloneProgress', callback); }
   } : null;
 
+  // Import from Chrome: only on nimbus://profiles/ (main checks the sender
+  // again, and no call carries a path — detection returns opaque tokens).
+  const chromeImport = location.hostname === 'profiles' ? {
+    detect: invoke('chromeImport:detect'),
+    chooseFolder: invoke('chromeImport:chooseFolder'),
+    start: invoke('chromeImport:start'),
+    cancel: invoke('chromeImport:cancel'),
+    current: invoke('chromeImport:current'),
+    onProgress: function (callback) { return subscribe('nimbus:chromeImport:progress', callback); }
+  } : null;
+
   // The vault is reachable only from nimbus://passwords/ (main checks again).
   const passwords = location.hostname === 'passwords' ? {
     status: invoke('passwords:status'),
@@ -174,6 +185,7 @@ if (location.protocol === 'nimbus:' && isTopFrame()) {
       appInfo: invoke('page:appInfo')
     };
     if (profiles) api.profiles = profiles;
+    if (chromeImport) api.chromeImport = chromeImport;
     if (passwords) api.passwords = passwords;
     if (extensions) api.extensions = extensions;
     if (location.hostname === 'settings') {

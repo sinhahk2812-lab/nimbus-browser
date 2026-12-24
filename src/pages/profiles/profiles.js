@@ -632,6 +632,258 @@
     setJob(progress);
   }
 
+  /* --------------------------------------------------- import from Chrome */
+
+  var importApi = (api && api.chromeImport) ? api.chromeImport : null;
+  var importNode = null;      // container for progress / report, inserted after #job
+  var importJob = null;       // latest progress payload from main
+
+  var IMPORT_ERRORS = {
+    'chrome-open': 'Close Chrome and try again.',
+    'limit': 'You already have 24 profiles, so this one was skipped.',
+    'no-sqlite': 'This build of Nimbus can\u2019t read Chrome\u2019s databases.',
+    'not-found': 'That Chrome profile is no longer available.',
+    'invalid': 'Something went wrong. Nothing was created for this profile.',
+    'io': 'Something went wrong. Nothing was created for this profile.'
+  };
+
+  function importArea() {
+    if (!importNode) {
+      importNode = el('div', { id: 'import-area' });
+      if (jobNode.parentNode) jobNode.parentNode.insertBefore(importNode, jobNode.nextSibling);
+    }
+    return importNode;
+  }
+
+  function plural(n, one, many) {
+    return n + ' ' + (n === 1 ? one : (many || one + 's'));
+  }
+
+  /** The dialog that detects Chrome and lets the user pick profiles and data. */
+  function importDialog() {
+    if (!importApi || document.querySelector('dialog[open]')) return;
+    if (data && data.profiles.length >= MAX_PROFILES) {
+      kit.toast(ERRORS.limit);
+      return;
+    }
+    Promise.resolve(importApi.detect()).then(function (result) {
+      showImportDialog(result && result.installs ? result : { installs: [], support: null });
+    }, function () {
+      kit.toast(GENERIC_ERROR);
+    });
+  }
+
+  function showImportDialog(detection) {
+    var support = detection.support || {};
+    var entries = [];     // { token, label, open }
+    var anyOpen = false;
+    detection.installs.forEach(function (install) {
+      if (install.open) anyOpen = true;
+      install.profiles.forEach(function (profile) {
+        entries.push({ token: profile.token, label: profile.chromeName + '  ·  ' + install.browser, open: install.open });
+      });
+    });
+
+    var listGroup = el('div', { class: 'dialog-group import-profiles', role: 'group' });
+    var catBoxes = {};
+    var checkboxes = {};
+
+    function renderList() {
+      kit.clear(listGroup);
+      var headingId = kit.nextId('import-heading');
+      listGroup.setAttribute('aria-labelledby', headingId);
+      listGroup.appendChild(el('span', { class: 'choice-label', id: headingId, text: 'Chrome profiles to import' }));
+      if (!entries.length) {
+        listGroup.appendChild(el('p', { class: 'dialog-note', text: 'No Chrome profiles were found automatically. Use \u201CChoose a folder\u2026\u201D to point at a Chrome \u201CUser Data\u201D folder or a single profile folder.' }));
+        return;
+      }
+      entries.forEach(function (entry) {
+        var input = checkboxes[entry.token] || el('input', { type: 'checkbox', name: entry.token });
+        if (!checkboxes[entry.token]) input.checked = true;
+        checkboxes[entry.token] = input;
+        listGroup.appendChild(el('label', { class: 'check' }, [
+          input,
+          el('span', { class: 'check-text' }, [
+            el('span', { text: entry.label }),
+            entry.open ? el('span', { class: 'check-hint import-warn', text: 'This browser looks like it is open. Close it before importing.' }) : null
+          ])
+        ]));
+      });
+    }
+
+    var catGroup = el('div', { class: 'dialog-group', role: 'group' });
+    (function buildCats() {
+      var headingId = kit.nextId('import-cats');
+      catGroup.setAttribute('aria-labelledby', headingId);
+      catGroup.appendChild(el('span', { class: 'choice-label', id: headingId, text: 'What to bring across' }));
+      [
+        { id: 'bookmarks', label: 'Bookmarks' },
+        { id: 'history', label: 'Browsing history' },
+        { id: 'passwords', label: 'Saved passwords', hint: 'Only where Nimbus can decrypt them on this computer.' },
+        { id: 'cookies', label: 'Cookies and sessions', hint: 'Keeps you signed in where possible. Many sites will still ask you to sign in again.' },
+        { id: 'settings', label: 'Search engine and homepage' },
+        { id: 'extensions', label: 'List extensions', hint: 'Nimbus can\u2019t install Chrome Web Store extensions; it only reports which you had.' }
+      ].forEach(function (cat) {
+        var hintId = cat.hint ? kit.nextId('import-hint') : null;
+        var input = el('input', { type: 'checkbox', name: cat.id, 'aria-describedby': hintId });
+        input.checked = true;
+        catBoxes[cat.id] = input;
+        catGroup.appendChild(el('label', { class: 'check' }, [
+          input,
+          el('span', { class: 'check-text' }, [
+            el('span', { text: cat.label }),
+            cat.hint ? el('span', { class: 'check-hint', id: hintId, text: cat.hint }) : null
+          ])
+        ]));
+      });
+    })();
+
+    var chooseBtn = el('button', { class: 'btn btn-ghost import-choose', type: 'button' }, [kit.icon('folder', 16), el('span', { text: 'Choose a folder\u2026' })]);
+    chooseBtn.addEventListener('click', function () {
+      chooseBtn.disabled = true;
+      Promise.resolve(importApi.chooseFolder()).then(function (result) {
+        chooseBtn.disabled = false;
+        if (!result || !result.ok) {
+          if (result && result.error === 'not-chrome') kit.toast('That folder doesn\u2019t look like a Chrome profile folder.');
+          return;
+        }
+        (result.install.profiles || []).forEach(function (profile) {
+          if (entries.some(function (e) { return e.token === profile.token; })) return;
+          entries.push({ token: profile.token, label: profile.chromeName + '  ·  ' + result.install.browser, open: result.install.open });
+        });
+        renderList();
+      }, function () {
+        chooseBtn.disabled = false;
+        kit.toast(GENERIC_ERROR);
+      });
+    });
+
+    renderList();
+
+    var caveat = el('p', { class: 'dialog-note', text: (support.note ? support.note + ' ' : '') + 'Chrome must be closed. Sites that tie a sign-in to a device will still ask you to sign in again.' });
+
+    kit.dialog({
+      title: 'Import from Chrome',
+      message: 'Each Chrome profile you pick becomes a new Nimbus profile. Nothing in Chrome is changed.',
+      content: el('div', { class: 'dialog-sections' }, [listGroup, chooseBtn, catGroup, caveat]),
+      confirmLabel: 'Import',
+      onSubmit: function () {
+        var tokens = entries.filter(function (e) { return checkboxes[e.token] && checkboxes[e.token].checked; }).map(function (e) { return e.token; });
+        if (!tokens.length) {
+          kit.toast('Pick at least one Chrome profile to import.');
+          return false;
+        }
+        var categories = {};
+        Object.keys(catBoxes).forEach(function (id) { categories[id] = catBoxes[id].checked; });
+        return Promise.resolve(importApi.start({ tokens: tokens, categories: categories })).then(function (result) {
+          if (result && result.ok) return true;
+          kit.toast(result && result.error === 'busy' ? 'Another import or clone is already running.' : GENERIC_ERROR);
+          return result && result.error === 'busy' ? true : false;
+        });
+      }
+    });
+  }
+
+  function categoryLine(label, text) {
+    return el('li', {}, [el('span', { class: 'import-cat', text: label + ': ' }), el('span', { text: text })]);
+  }
+
+  /** One profile's result block in the report. */
+  function reportBlock(report) {
+    var lines = [];
+    if (report.status === 'done') {
+      lines.push(categoryLine('Bookmarks', String(report.bookmarks.imported)));
+      lines.push(categoryLine('History', plural(report.history.imported, 'page')));
+      var pw = report.passwords;
+      var pwText = plural(pw.imported, 'password');
+      if (pw.duplicates) pwText += ', ' + pw.duplicates + ' already saved';
+      if (pw.encrypted) pwText += ', ' + pw.encrypted + ' couldn\u2019t be decrypted';
+      if (pw.storageOff) pwText += ' (password storage is off in this profile)';
+      lines.push(categoryLine('Passwords', pwText));
+      var ck = report.cookies;
+      var ckText = plural(ck.imported, 'cookie');
+      if (ck.appBound) ckText += ', ' + ck.appBound + ' App-Bound (skipped)';
+      if (ck.expired) ckText += ', ' + ck.expired + ' expired';
+      if (ck.noKey) ckText += ', ' + ck.noKey + ' needed a key Nimbus doesn\u2019t have';
+      if (ck.failed) ckText += ', ' + ck.failed + ' failed';
+      lines.push(categoryLine('Cookies', ckText));
+      var setBits = [];
+      if (report.settings.searchEngine) setBits.push('search engine');
+      if (report.settings.homepage) setBits.push('homepage');
+      lines.push(categoryLine('Settings', setBits.length ? setBits.join(' and ') + ' applied' : 'nothing to map'));
+      var ex = report.extensions;
+      var exText = (ex.reAddable.length + ex.webStore.length) === 0 ? 'none'
+        : ex.webStore.length + ' can\u2019t be auto-installed (Web Store)' + (ex.reAddable.length ? ', ' + ex.reAddable.length + ' could be re-added as unpacked folders' : '');
+      lines.push(categoryLine('Extensions', exText));
+    }
+    var statusText = report.status === 'done' ? 'Imported as \u201C' + report.newName + '\u201D'
+      : report.status === 'skipped' ? 'Skipped — ' + (IMPORT_ERRORS[report.error] || 'not imported')
+      : report.status === 'cancelled' ? 'Cancelled'
+      : (IMPORT_ERRORS[report.error] || 'Couldn\u2019t be imported');
+    return el('div', { class: 'import-report-item', 'data-status': report.status }, [
+      el('div', { class: 'import-report-head' }, [
+        kit.icon(report.status === 'done' ? 'check' : (report.status === 'failed' ? 'alert' : 'profile'), 16),
+        el('span', { class: 'import-report-name', text: report.chromeName }),
+        el('span', { class: 'import-report-status', text: statusText })
+      ]),
+      lines.length ? el('ul', { class: 'import-report-lines' }, lines) : null
+    ]);
+  }
+
+  function renderImport() {
+    var area = importArea();
+    kit.clear(area);
+    if (!importJob) return;
+    var running = importJob.phase !== 'done' && importJob.phase !== 'cancelled';
+    if (running) {
+      var cancel = el('button', { class: 'btn btn-ghost job-cancel', type: 'button', text: 'Cancel' });
+      cancel.addEventListener('click', function () {
+        cancel.disabled = true;
+        Promise.resolve(importApi.cancel(importJob.jobId)).then(function (r) { if (!r || !r.ok) cancel.disabled = false; }, function () { cancel.disabled = false; });
+      });
+      var fill = el('div', { class: 'progress-fill' });
+      area.appendChild(el('div', { class: 'card job-card import-card', role: 'group', 'aria-label': 'Chrome import progress' }, [
+        el('div', { class: 'job-title' }, [kit.icon('download', 16), el('span', { class: 'job-title-text', text: 'Importing from Chrome\u2026' + (importJob.currentName ? ' (' + importJob.currentName + ')' : '') })]),
+        el('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Import progress', 'data-indeterminate': 'true' }, fill),
+        el('p', { class: 'job-detail', text: plural(importJob.done, 'profile') + ' of ' + importJob.total }),
+        cancel
+      ]));
+      return;
+    }
+    // Final report.
+    var dismiss = el('button', { class: 'btn btn-secondary', type: 'button', text: 'Done' });
+    dismiss.addEventListener('click', function () {
+      importJob = null;
+      renderImport();
+      var fallback = $('import-chrome') || $('add-profile');
+      if (fallback) fallback.focus();
+    });
+    var items = (importJob.reports || []).map(reportBlock);
+    var imported = (importJob.reports || []).filter(function (r) { return r.status === 'done'; }).length;
+    var heading = importJob.phase === 'cancelled' ? 'Import cancelled'
+      : imported === 0 ? 'Nothing was imported'
+      : 'Imported ' + plural(imported, 'profile');
+    area.appendChild(el('section', { class: 'card import-report', role: 'group', 'aria-label': 'Chrome import report' }, [
+      el('div', { class: 'import-report-top' }, [
+        el('h2', { class: 'import-report-title', text: heading }),
+        dismiss
+      ]),
+      el('div', { class: 'import-report-body' }, items),
+      el('p', { class: 'import-report-foot', text: 'Open an imported profile from its card. Google, banks and sites with device-bound sign-ins may still ask you to sign in again.' })
+    ]));
+  }
+
+  function applyImportProgress(progress) {
+    if (!progress || typeof progress !== 'object') return;
+    importJob = progress;
+    renderImport();
+    if (progress.phase === 'done' || progress.phase === 'cancelled') {
+      var imported = (progress.reports || []).filter(function (r) { return r.status === 'done'; }).length;
+      if (progress.phase === 'cancelled') kit.toast('Import cancelled.');
+      else if (imported > 0) kit.toast(plural(imported, 'profile') + ' imported from Chrome');
+    }
+  }
+
   /* -------------------------------------------------------------- start */
 
   function openFromHash() {
@@ -668,6 +920,11 @@
 
   var addButton = isPicker ? $('add-profile-picker') : $('add-profile');
   addButton.addEventListener('click', addDialog);
+  var importButton = $('import-chrome');
+  if (importButton) {
+    if (importApi && !isPicker) importButton.addEventListener('click', importDialog);
+    else if (importButton.parentNode) importButton.parentNode.removeChild(importButton);
+  }
   askSwitch.addEventListener('click', function () {
     if (askSwitch.disabled) return;
     var next = askSwitch.getAttribute('aria-checked') !== 'true';
@@ -683,6 +940,11 @@
 
   profilesApi.onChange(applyList);
   profilesApi.onCloneProgress(function (progress) { applyProgress(progress, false); });
+  if (importApi && !isPicker) {
+    importApi.onProgress(applyImportProgress);
+    // Recover a job that was already running when this page opened.
+    Promise.resolve(importApi.current()).then(function (job) { if (job) applyImportProgress(job); }, function () {});
+  }
   window.addEventListener('hashchange', openFromHash);
   load();
 })();

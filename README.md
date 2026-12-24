@@ -281,6 +281,50 @@ Profiles separate things for convenience. They are not a security boundary
 between people: anyone who can use your account on this computer can open any
 profile.
 
+### Import from Chrome
+
+`nimbus://profiles/` has an **Import from Chrome** button. It finds the Chrome,
+Chromium and Edge profiles on this computer (or you can point it at a "User
+Data" folder, or a single profile folder, yourself), and makes each Chrome
+profile you choose into a **new** Nimbus profile — it never merges into or
+changes an existing one, and it never changes anything in Chrome. You pick which
+profiles and which kinds of data to bring across:
+
+- **Bookmarks**, **browsing history** (web pages only), and the **default
+  search engine and homepage**.
+- **Saved passwords**, but only the ones Nimbus can actually decrypt on this
+  computer (see the limits below). They land in the profile's own vault under
+  the same rules as a CSV import, so this works only where Nimbus can store
+  passwords (Settings → Passwords).
+- **Cookies and sessions**, so you stay signed in where possible. They are
+  written into the new profile's own session — Chrome's files are only read.
+- **Extensions** are *listed*, not installed: Nimbus reports which you had and
+  which were unpacked folders you could re-add, because it cannot install
+  Chrome Web Store extensions.
+
+Each imported profile gets a short report of exactly what came across and what
+was skipped.
+
+**Chrome must be closed.** Nimbus reads copies of Chrome's databases, and if
+Chrome is running (a lock file is present) it stops and asks you to close Chrome
+and try again rather than risk reading a half-written database.
+
+**Staying signed in is best-effort, not a promise.** Even when a cookie is
+imported, Google, banks and other sites that tie a sign-in to a specific device
+or browser will often ask you to sign in again. Expired cookies are dropped.
+
+**What can and cannot be decrypted:**
+
+| Platform | Passwords / cookies | Status |
+| --- | --- | --- |
+| Linux | `v10`/`v11` with the login keyring (or the built-in "peanuts" fallback when there is no keyring) | works |
+| macOS | `v10` with the "Chrome Safe Storage" Keychain key (prompts for Keychain access) | implemented; the Keychain path is untested here |
+| Windows | `v10` with the DPAPI key | implemented; the DPAPI path is untested here |
+| Windows / macOS | `v20` **App-Bound Encryption** (Chrome 127+) | **not supported** — these values are detected and reported as skipped, never bypassed |
+
+Items Nimbus cannot read are reported as skipped with a count; they are never
+dropped silently and no bypass of Chrome's encryption is attempted.
+
 ## Passwords
 
 Nimbus can remember the passwords you sign in with, one vault per profile.
@@ -652,6 +696,7 @@ src/
     passwords.js     password manager: offers, fill, Passwords page operations
     vault.js         the per-profile password vault file and its rules
     csv.js           CSV reader and writer (password import / export)
+    chrome-import.js import from Chrome: detect profiles, read copies of Chrome's databases (node:sqlite), decrypt where possible, create a new profile per imported Chrome profile
     extensions.js    extensions: per-profile list, install, load, warnings, popup and tab rules
     unzip.js         zip reader on zlib only (extension packages; hostile-input rules)
     crx.js           CRX2 / CRX3 container parsing (signatures are not verified)
@@ -708,7 +753,17 @@ release server the test starts on `127.0.0.1` (GitHub is never contacted):
 checking, downloading, the checksum, size and archive rules, staging, running
 the new code after a restart, automatic checks, clean-up and roll-back. The
 address of that server is given in `NIMBUS_TEST_UPDATE_URL`, which only a copy
-run from source reads and which may only name `127.0.0.1`. Any
+run from source reads and which may only name `127.0.0.1`. `test/chrome-import.e2e.js`
+checks import from Chrome against a synthetic Chrome "User Data" folder the test
+builds itself (two profiles, a Bookmarks tree, and History, Login Data and
+Cookies as real SQLite databases with Linux `v10`/"peanuts"-encrypted values,
+including a `v20` value and a domain-hashed cookie): the decryptors and parsers
+in plain Node, then end to end — detecting the profiles, creating a Nimbus
+profile for each, landing bookmarks, history, passwords and settings, injecting
+the decrypted cookies into the new profile's session (and leaving the expired
+and App-Bound ones out), reporting the `v20` values as skipped rather than
+dropping them, refusing a locked Chrome and leaving no partial profile,
+respecting the 24-profile limit, and the empty-and-choose-a-folder fallback. Any
 console error or uncaught exception in the main process, the browser UI or a
 built-in page fails the run.
 
@@ -720,7 +775,7 @@ script runs Electron with `--no-sandbox` and a throw-away profile directory.
 `NIMBUS_E2E_ONLY` runs part of it, for example
 `NIMBUS_E2E_ONLY=passwords,extensions xvfb-run -a node test/e2e.js`. The parts
 are `unit`, `core`, `profiles`, `passwords`, `regressions`, `extensions`,
-`tabmove` and `update`;
+`tabmove`, `update` and `chromeImport`;
 `profiles` checks data that `core` created, so `core` runs with it.
 
 `npm run screenshots -- <directory>` drives the app the same way and writes

@@ -188,6 +188,7 @@ function create(ctx) {
     if (!copy) return { ok: false, error: 'invalid' };
 
     if (job) return { ok: false, error: 'busy' };
+    if (ctx.chromeImport && ctx.chromeImport.isRunning && ctx.chromeImport.isRunning()) return { ok: false, error: 'busy' };
     if (ctx.profiles.isLocked(sourceId)) return { ok: false, error: 'busy' };
     if (ctx.profiles.count() >= MAX_PROFILES) return { ok: false, error: 'limit' };
     if (ctx.downloads.activeCount(sourceId) > 0) return { ok: false, error: 'downloads-active' };

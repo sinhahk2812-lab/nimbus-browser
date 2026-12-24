@@ -587,6 +587,15 @@ function create(ctx) {
     handle('profiles:setAskAtStartup', PROFILES_MANAGE, (caller, on) => ctx.profiles.setAskAtStartup(on === true));
     handle('profiles:clone', PROFILES_MANAGE, (caller, id, options) => ctx.clone.start(typeof id === 'string' ? id : '', options, caller));
     handle('profiles:cancelClone', PROFILES_MANAGE, (caller, jobId) => ctx.clone.cancel(jobId));
+
+    // Import from Chrome (F-import). Only the Profiles page may use these. No
+    // channel takes a path or a profile id: detection hands back opaque tokens
+    // for sources main itself found, and the folder picker runs in main.
+    handle('chromeImport:detect', PROFILES_MANAGE, () => ctx.chromeImport.detect());
+    handle('chromeImport:chooseFolder', PROFILES_MANAGE, (caller) => ctx.chromeImport.chooseFolder(caller));
+    handle('chromeImport:start', PROFILES_MANAGE, (caller, request) => ctx.chromeImport.start(request, caller));
+    handle('chromeImport:cancel', PROFILES_MANAGE, (caller, jobId) => ctx.chromeImport.cancel(jobId));
+    handle('chromeImport:current', PROFILES_MANAGE, () => ctx.chromeImport.current());
   }
 
   return { install, installProfiles, broadcast, broadcastProfile, eachProfilesReceiver, watchRuntime, internalGuests };
